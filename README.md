@@ -1,6 +1,6 @@
-# REAPER Sound Sheet
+# Im ReaSheet
 
-A REAPER panel that turns a sound list or a dialogue script into named regions.
+A sound sheet and dialogue script panel for REAPER. It turns your list into named regions.
 
 <!-- Add a screenshot or GIF here: images/demo.gif -->
 

@@ -1,4 +1,4 @@
--- HJ_0_SheetPanel.lua  |  Sound sheet and dialogue script panel
+-- HJ_0_SheetPanel.lua  |  Im ReaSheet: sound sheet and dialogue script panel
 -- Drag a name onto the timeline to create a region there. Drop it on a sound and the region fits the sound.
 -- Drop a sheet or a script (Word, Hangul, text, Excel) on the window to fill the list. Run it again to close the window.
 -- Uses only REAPER's built-in functions. No extensions needed.
@@ -6,7 +6,7 @@ local r = reaper
 local _, FILE = r.get_action_context()
 local DIR = FILE:match("^(.*[/\\])")
 local C = dofile(DIR .. "HJ_core.lua")
-local M, T = C.M, "Sound Sheet"
+local M, T = C.M, "Im ReaSheet"
 local PREF = "HJ_PANEL"
 
 local C_ = {                                   -- 색
@@ -1941,6 +1941,6 @@ V.set(r.GetExtState(PREF, "mode") == "vo")
 if r.set_action_options then r.set_action_options(1 | 4) end   -- 한 번 더 실행하면 창이 닫힘
 local w = {}
 for v in r.GetExtState(PREF, "win"):gmatch("%-?%d+") do w[#w + 1] = tonumber(v) end
-gfx.init("Sound Sheet", w[4] or 460, w[5] or 640, w[1] or 0, w[2] or 120, w[3] or 120)
+gfx.init("Im ReaSheet", w[4] or 460, w[5] or 640, w[1] or 0, w[2] or 120, w[3] or 120)
 r.atexit(close)
 loop()
