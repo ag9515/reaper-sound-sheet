@@ -1,11 +1,11 @@
-#1. 대장간 안
+#1. Inside the smithy
 
-상인: 어서 와요. 오늘은 손님이 별로 없네요.
-기사: (주위를 둘러보며) 검을 고치러 왔습니다.
-상인: 이건 새로 사는 게 낫겠는데요.
-기사: (웃으며) 그 말, 작년에도 하셨어요.
+Merchant: Welcome. Not many customers today.
+Knight: (looking around) I came to have my sword repaired.
+Merchant: You would be better off buying a new one.
+Knight: (laughing) You said the same thing last year.
 
-#2. 숲 입구
+#2. Edge of the forest
 
-나레이션: 해가 지기 전에 숲을 지나야 했다.
-기사: 누구냐!
+Narrator: We had to cross the forest before sunset.
+Knight: Who goes there!

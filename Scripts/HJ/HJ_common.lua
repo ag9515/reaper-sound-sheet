@@ -1,4 +1,4 @@
--- HJ_common.lua  |  HJ 스크립트들이 같이 쓰는 함수. 직접 실행하는 파일이 아닙니다.
+-- HJ_common.lua  |  Functions shared by the HJ scripts. Do not run directly.
 local r = reaper
 local M = {}
 
@@ -116,12 +116,12 @@ end
 -- listed에 있는 이름은 시트에서 정한 것이라 이름 규칙은 보지 않습니다.
 function M.check(listed)
   local rg, bad, seen, count, empty = M.regions(), {}, {}, {}, 0
-  local function add(name, t) bad[#bad + 1] = { name = name, text = (name ~= "" and name or "(이름 없음)") .. ": " .. t } end
+  local function add(name, t) bad[#bad + 1] = { name = name, text = (name ~= "" and name or "(unnamed)") .. ": " .. t } end
   for i, g in ipairs(rg) do
     local kind, num = g.name:match(M.PATTERN)
     if listed and listed[g.name] and not (kind and M.TYPES[kind]) then     -- 시트의 이름 규칙을 따름
-    elseif not kind then add(g.name, "이름 규칙이 다름. 예) SFX_Keeper_Attack_Sword_01")
-    elseif not M.TYPES[kind] then add(g.name, "맨 앞은 SW, SFX, UI, AMB, VO, MUS 중 하나")
+    elseif not kind then add(g.name, "does not follow the naming rule, e.g. SFX_Keeper_Attack_Sword_01")
+    elseif not M.TYPES[kind] then add(g.name, "must start with SW, SFX, UI, AMB, VO or MUS")
     elseif kind ~= "VO" then                    -- 대사는 대본에서 빠진 줄 때문에 번호가 건너뛰어도 됨
       local base = g.name:gsub("_%d+$", "")
       count[base] = count[base] or { n = 0, max = 0 }
@@ -129,25 +129,25 @@ function M.check(listed)
       count[base].max = math.max(count[base].max, tonumber(num))
     end
     local key = g.name:lower()
-    if seen[key] then add(g.name, "같은 이름이 또 있음. 파일이 덮어써짐") end
+    if seen[key] then add(g.name, "duplicate name, one file would overwrite the other") end
     seen[key] = true
     local items = M.items_in(g.a, g.b)
     if #items == 0 then empty = empty + 1
     else
       local a, b = math.huge, 0
       for _, x in ipairs(items) do a = math.min(a, x.a); b = math.max(b, x.b) end
-      if a - g.a > 0.01 then add(g.name, string.format("앞이 %.0fms 비어 있음. 게임에서 늦게 들림", (a - g.a) * 1000)) end
-      if b > g.b + 0.001 then add(g.name, string.format("소리 끝이 %.0fms 잘림", (b - g.b) * 1000)) end
+      if a - g.a > 0.01 then add(g.name, string.format("%.0f ms of silence at the start, it will sound late in game", (a - g.a) * 1000)) end
+      if b > g.b + 0.001 then add(g.name, string.format("the end of the sound is cut by %.0f ms", (b - g.b) * 1000)) end
       if not M.asset_track(items) and M.video_on(g.a, g.b) then
-        add(g.name, "참고 영상 소리가 같이 나감. 영상 트랙을 음소거하거나 레이어들을 한 폴더로 묶기")
+        add(g.name, "the reference video's audio would be exported too. Mute the video track or put the layers in one folder")
       end
-      if g.b - b > 0.5 and not g.name:find("Loop", 1, true) then add(g.name, string.format("뒤가 %.1f초 비어 있음", g.b - b)) end
+      if g.b - b > 0.5 and not g.name:find("Loop", 1, true) then add(g.name, string.format("%.1f s of silence at the end", g.b - b)) end
     end
     for j = i + 1, #rg do
-      if rg[j].a < g.b - 0.0005 and rg[j].b > g.a + 0.0005 then add(g.name, rg[j].name .. " 리전과 겹침") end
+      if rg[j].a < g.b - 0.0005 and rg[j].b > g.a + 0.0005 then add(g.name, "overlaps " .. rg[j].name) end
     end
   end
-  for base, c in pairs(count) do if c.max ~= c.n then add(base, "번호가 건너뜀") end end
+  for base, c in pairs(count) do if c.max ~= c.n then add(base, "numbers are not continuous") end end
   local loose = 0
   for i = 0, r.CountMediaItems(0) - 1 do
     local it = r.GetMediaItem(0, i)
@@ -157,7 +157,7 @@ function M.check(listed)
       if not inside then loose = loose + 1 end
     end
   end
-  if loose > 0 then add("리전 밖", "내보내지지 않을 소리 " .. loose .. "개") end
+  if loose > 0 then add("Outside regions", loose .. " sounds will not be exported") end
   return bad, empty, #rg
 end
 return M

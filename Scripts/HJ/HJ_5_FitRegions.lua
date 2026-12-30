@@ -1,4 +1,4 @@
--- HJ_5_FitRegions.lua  |  리전의 앞뒤를 안에 든 소리 길이에 맞춥니다. 빈 리전은 그대로 둡니다.
+-- HJ_5_FitRegions.lua  |  Fits each region to the sounds inside it. Empty regions are left as they are.
 local r = reaper
 local _, FILE = r.get_action_context()
 local M = dofile(FILE:match("^(.*[/\\])") .. "HJ_common.lua")
@@ -15,6 +15,6 @@ for _, g in ipairs(M.regions()) do
     end
   end
 end
-r.Undo_EndBlock("HJ_5 리전 길이 맞추기", -1)
+r.Undo_EndBlock("HJ_5 Fit regions", -1)
 r.UpdateArrange()
-r.MB("길이를 맞춘 리전 " .. n .. "개\n빈 리전 " .. empty .. "개 (그대로 둠)", "HJ_5", 0)
+r.MB("Regions fitted: " .. n .. "\nEmpty regions left as they are: " .. empty, "HJ_5", 0)

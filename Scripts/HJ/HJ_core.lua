@@ -1,4 +1,4 @@
--- HJ_core.lua  |  시트에서 트랙과 리전을 만드는 함수. 직접 실행하는 파일이 아닙니다.
+-- HJ_core.lua  |  Creates tracks and regions from a sheet. Do not run directly.
 local r = reaper
 local _, FILE = r.get_action_context()
 local DIR = FILE:match("^(.*[/\\])")
@@ -13,7 +13,8 @@ local made = 0
 local LEN = { loop = 6, BGM = 10, one = 2 }   -- 아직 소리가 없는 리전의 길이(초)
 local GAP, GAP_OWNER = 1, 4                   -- 리전 사이, 대상 사이 간격(초)
 local LAYERS = 2                              -- 소리 묶음마다 레이어 트랙 수
-local STATE = { ["제작 전"] = { 110, 110, 110 }, ["임시"] = { 200, 150, 60 }, ["제작 중"] = { 70, 130, 200 }, ["완료"] = { 80, 160, 90 } }
+local STATE = { ["제작 전"] = { 110, 110, 110 }, ["임시"] = { 200, 150, 60 }, ["제작 중"] = { 70, 130, 200 }, ["완료"] = { 80, 160, 90 },
+  ["To do"] = { 110, 110, 110 }, ["Placeholder"] = { 200, 150, 60 }, ["In progress"] = { 70, 130, 200 }, ["Done"] = { 80, 160, 90 } }
 local BUS = { SC_UI = { 150, 150, 165 }, SC_SFX = { 105, 150, 110 }, SC_BGM = { 160, 120, 170 }, SC_Voice = { 190, 125, 95 } }
 ------------------------------------------------------------------
 
@@ -38,7 +39,7 @@ end
 
 -- 대사 한 줄에 트랙과 길이 정보를 붙임
 function C.voice(a)
-  a.who = a.who ~= "" and a.who or "기타"
+  a.who = a.who ~= "" and a.who or "Other"
   a.code = (a.code or ""):match("^%w+$") or C.script.code(a.who)
   a.kind, a.class, a.owner, a.group, a.loop, a.state, a.prio = "VO", "SC_Voice", a.code, "Voice", "", "", ""
   a.track = a.who:match("^[%w ]+$") and a.code or a.who .. " (" .. a.code .. ")"
@@ -66,6 +67,7 @@ local ALIAS = {
   desc = { "설명", "내용", "사운드설명", "상세", "description", "desc", "detail", "비고", "메모", "note", "notes" },
   loop = { "loop", "루프", "반복" }, state = { "상태", "진행", "진행상황", "status", "state" },
   class = { "soundclass", "사운드클래스" }, path = { "경로", "폴더", "path", "folder" },
+  no = { "no", "no.", "번호" }, kind = { "type", "유형" }, prio = { "priority", "우선순위" },
 }
 local function plain(v) return (trim(v):gsub("%s+", ""):lower()) end
 local function ident(v) return v:match("^%w[%w_%-%. ]*$") and v:match("%a") and not v:match("^SC_") end
@@ -122,18 +124,23 @@ local NO = { n = true, no = true, x = true, ["-"] = true, ["0"] = true, ["false"
 function C.parse(path, raw)
 local sheets, err = X.read(path, raw)
 if not sheets then return nil, err end
-local HEAD = { name = "리소스명", no = "No", kind = "유형", owner = "대상", group = "스킬/구분", event = "이벤트", desc = "설명",
-  loop = "Loop", prio = "우선순위", state = "상태", class = "Sound Class", memo = "비고", path = "경로" }
+local HEADS = { { name = "리소스명", no = "No", kind = "유형", owner = "대상", group = "스킬/구분", event = "이벤트", desc = "설명",
+  loop = "Loop", prio = "우선순위", state = "상태", class = "Sound Class", memo = "비고", path = "경로" } }
 if EXT == "HJ_VO" then
-  HEAD = { name = "파일이름", no = "번호", who = "캐릭터", desc = "대사", dir = "연기메모", ctx = "상황", scene = "장면", code = "영문이름",
-    type = "구분", power = "소리세기", takes = "목표테이크", snd = "소리메모" }
+  HEADS = { { name = "파일이름", no = "번호", who = "캐릭터", desc = "대사", dir = "연기메모", ctx = "상황", scene = "장면", code = "영문이름",
+    type = "구분", power = "소리세기", takes = "목표테이크", snd = "소리메모" },
+    { name = "File Name", no = "No", who = "Character", desc = "Line", dir = "Direction", ctx = "Context", scene = "Scene", code = "Code",
+      type = "Type", power = "Level", takes = "Target Takes", snd = "Sound Notes" } }
 end
 local col, rows, head
 for _, s in ipairs(sheets) do
   for i, row in ipairs(s.rows) do
-    local c = {}
-    for k, title in pairs(HEAD) do for j, v in pairs(row) do if trim(v) == title then c[k] = j end end end
-    if c.name and (c.owner and c.group or c.who and c.desc) then col, rows, head = c, s.rows, i; break end
+    for _, HEAD in ipairs(HEADS) do
+      local c = {}
+      for k, title in pairs(HEAD) do for j, v in pairs(row) do if trim(v) == title then c[k] = j end end end
+      if c.name and (c.owner and c.group or c.who and c.desc) then col, rows, head = c, s.rows, i; break end
+    end
+    if col then break end
   end
   if col then break end
 end
@@ -142,8 +149,8 @@ if not col and EXT ~= "HJ_VO" then
   col, rows, head = loose(sheets)
   free = col ~= nil
 end
-if not col then return nil, (EXT == "HJ_VO" and "제목 줄을 찾지 못했어요.\n'파일이름', '캐릭터', '대사' 칸이 있어야 합니다."
-  or "소리 이름 칸을 찾지 못했어요.\n이름 칸에 SW_UI_Button_Click_01처럼 영문 이름이 있어야 하고,\n칸 제목은 '리소스명', '파일명', '이름', 'Name' 중 하나면 돼요.") end
+if not col then return nil, (EXT == "HJ_VO" and "Could not find the header row.\nIt needs 'File Name', 'Character' and 'Line' columns."
+  or "Could not find the column with sound names.\nIt needs names like SW_UI_Button_Click_01\nunder a header such as 'Name', 'File Name' or 'Asset Name'.") end
 
 local all, seen, owners, count, skip = {}, {}, {}, {}, {}
 for i = head + 1, #rows do
@@ -151,13 +158,14 @@ for i = head + 1, #rows do
   for k, j in pairs(col) do a[k] = trim(rows[i][j]) end
   if free and a.name ~= "" then                -- 다른 시트의 이름은 파일 이름으로 쓸 수 있게 다듬음
     a.name = a.name:gsub("%.[wW][aA][vV]$", ""):gsub("[%s%-%.]+", "_")
+    if not ({ UI = 1, BGM = 1, VO = 1, SFX = 1 })[a.kind or ""] then a.kind = "" end
     local g = C.guess(a.name)
     for k, v in pairs(g) do if (a[k] or "") == "" then a[k] = v end end
     if NO[plain(a.loop)] then a.loop = "" end
   end
   if a.name and a.name ~= "" then
-    if not a.name:match("^[%w_]+$") then skip[#skip + 1] = a.name .. " (영문, 숫자, _ 만 가능)"
-    elseif seen[a.name] then skip[#skip + 1] = a.name .. " (같은 이름이 또 있음)"
+    if not a.name:match("^[%w_]+$") then skip[#skip + 1] = a.name .. " (only letters, numbers and _ are allowed)"
+    elseif seen[a.name] then skip[#skip + 1] = a.name .. " (duplicate name)"
     else
       seen[a.name] = true
       if a.who then C.voice(a) end
@@ -271,9 +279,9 @@ end
 r.Undo_BeginBlock()
 r.PreventUIRefresh(1)
 if not by_guid("SHEET") then
-  add(0, "SHEET", "SHEET (설명)", 0, { 70, 70, 70 })
+  add(0, "SHEET", "SHEET (notes)", 0, { 70, 70, 70 })
   add(1, "VIDEO", "VIDEO", 0, { 70, 70, 70 })
-  local ref = add(2, "REF", "REF (마스터로 안 나감)", 0, { 70, 70, 70 })
+  local ref = add(2, "REF", "REF (not sent to master)", 0, { 70, 70, 70 })
   r.SetMediaTrackInfo_Value(ref, "B_MAINSEND", 0)
 end
 for _, b in ipairs(order) do
@@ -385,7 +393,7 @@ for _, a in ipairs(list) do
         for _, x in pairs(has) do
           if x ~= g and x.a >= g.a and x.a < stop_at + 0.1 then stop_at = nil; break end
         end
-        if not stop_at then stop_at = g.a + l; skip[#skip + 1] = a.name .. " (소리가 길어서 다음 리전과 겹침)" end
+        if not stop_at then stop_at = g.a + l; skip[#skip + 1] = a.name .. " (the sound is long and overlaps the next region)" end
       else empty = empty + 1 end
     end
     r.SetProjectMarker3(0, g.id, true, g.a, stop_at, a.name, color)
@@ -401,7 +409,7 @@ r.RecursiveCreateDirectory(HOME .. "Sources", 0)
 r.RecursiveCreateDirectory(HOME .. "Renders", 0)
 end
 r.PreventUIRefresh(-1)
-r.Undo_EndBlock("시트로 트랙과 리전 만들기", -1)
+r.Undo_EndBlock("Create tracks and regions from sheet", -1)
 r.TrackList_AdjustWindows(false)
 r.Main_OnCommand(40047, 0)                    -- 파형 그리기
 r.UpdateArrange()

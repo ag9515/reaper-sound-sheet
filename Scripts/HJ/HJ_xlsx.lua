@@ -1,4 +1,4 @@
--- HJ_xlsx.lua  |  엑셀(.xlsx)과 CSV를 읽는 함수. 직접 실행하는 파일이 아닙니다.
+-- HJ_xlsx.lua  |  Reads Excel (.xlsx) and CSV files. Do not run directly.
 local X = {}
 
 -- 압축 풀기 (DEFLATE)
@@ -41,7 +41,7 @@ local function inflate(s)
       if code - c < first then return h.sym[index + (code - first)] end
       index = index + c; first = (first + c) << 1; code = code << 1
     end
-    error("압축을 풀 수 없음")
+    error("cannot decompress")
   end
   repeat
     local last, kind = bits(1), bits(2)
@@ -50,7 +50,7 @@ local function inflate(s)
       local len = s:byte(pos) | (s:byte(pos + 1) << 8); pos = pos + 4
       for i = 0, len - 1 do n = n + 1; out[n] = s:byte(pos + i) end
       pos = pos + len
-    elseif kind == 3 then error("압축을 풀 수 없음")
+    elseif kind == 3 then error("cannot decompress")
     else
       local lit, dist
       if kind == 1 then
@@ -100,7 +100,7 @@ local function unzip(s)
   for i = #s - 21, math.max(1, #s - 66000), -1 do
     if s:sub(i, i + 3) == "PK\5\6" then e = i; break end
   end
-  if not e then error("엑셀 파일이 아님") end
+  if not e then error("not an Excel file") end
   local num, _, p = string.unpack("<I2I4I4", s, e + 10)
   p = p + 1
   local files = {}
@@ -237,7 +237,7 @@ function X.text(raw)
       if g then local s = g:read("a"); g:close(); os.remove(a); os.remove(o); s = s:gsub("^\239\187\191", ""); if utf8.len(s) then return s end end
     end
   end
-  return nil, "글자가 깨져 있어요.\n메모장이라면 '다른 이름으로 저장'에서 인코딩을 UTF-8로,\n엑셀이라면 'CSV UTF-8(쉼표로 분리)'로 다시 저장해 주세요."
+  return nil, "The text encoding could not be read.\nIn Notepad, use Save As with UTF-8 encoding.\nIn Excel, save as 'CSV UTF-8 (Comma delimited)'."
 end
 
 -- 칸을 나누는 글자: 엑셀이나 구글 시트에서 복사한 글은 탭, CSV는 쉼표
@@ -268,14 +268,14 @@ end
 
 function X.read(path, s)
   s = s or X.slurp(path, true)
-  if not s then return nil, "파일을 열 수 없어요.\n엑셀에서 열려 있으면 닫고, 그래도 안 되면 파일 이름을 영어로 바꿔 보세요." end
+  if not s then return nil, "Could not open the file.\nIf it is open in Excel, close it. If that does not help, rename the file in English." end
   if s:sub(1, 2) ~= "PK" then
     local t, e = X.text(s)
     if not t then return nil, e end
     s = t
   end
   local ok, res = pcall(s:sub(1, 2) == "PK" and xlsx or csv, s, X.sep(s))
-  if not ok then return nil, "시트를 읽지 못했어요.\n" .. tostring(res) end
+  if not ok then return nil, "Could not read the sheet.\n" .. tostring(res) end
   return res
 end
 return X

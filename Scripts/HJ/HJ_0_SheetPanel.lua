@@ -1,12 +1,12 @@
--- HJ_0_SheetPanel.lua  |  효과음 시트와 대사 대본 창
--- 이름을 끌어 타임라인에 놓으면 그 자리에 리전이 생깁니다. 소리 위에 놓으면 소리 길이에 맞춥니다.
--- 엑셀 시트나 대본(워드, 한글, 메모장, 엑셀)을 창에 끌어다 놓으면 목록이 채워집니다. 한 번 더 실행하면 창이 닫힙니다.
--- 추가 확장 프로그램 없이 리퍼 기본 기능만 씁니다.
+-- HJ_0_SheetPanel.lua  |  Sound sheet and dialogue script panel
+-- Drag a name onto the timeline to create a region there. Drop it on a sound and the region fits the sound.
+-- Drop a sheet or a script (Word, Hangul, text, Excel) on the window to fill the list. Run it again to close the window.
+-- Uses only REAPER's built-in functions. No extensions needed.
 local r = reaper
 local _, FILE = r.get_action_context()
 local DIR = FILE:match("^(.*[/\\])")
 local C = dofile(DIR .. "HJ_core.lua")
-local M, T = C.M, "사운드 시트"
+local M, T = C.M, "Sound Sheet"
 local PREF = "HJ_PANEL"
 
 local C_ = {                                   -- 색
@@ -16,10 +16,10 @@ local C_ = {                                   -- 색
   none = { 105, 110, 118 }, empty = { 214, 160, 70 }, sound = { 86, 150, 222 }, done = { 92, 180, 108 }, warn = { 120, 88, 36 },
 }
 local STATES = { "none", "empty", "sound", "done" }
-local LABEL = { none = "리전 없음", empty = "소리 없음", sound = "소리 있음", done = "내보냄" }
+local LABEL = { none = "No region", empty = "No sound", sound = "Has sound", done = "Exported" }
 
 -- 대사 대본 쪽
-local VL = { none = "리전 없음", empty = "녹음 전", sound = "녹음함", done = "내보냄", odd = "길이 확인", redo = "다시 녹음" }
+local VL = { none = "No region", empty = "To record", sound = "Recorded", done = "Exported", odd = "Length?", redo = "Re-record" }
 local SPACE = { sfx = "HJ_SHEET", vo = "HJ_VO" }
 local V = { on = false, mark = {}, rec = {}, src = "", sig = "", codes = {}, alias = {}, fix = {} }
 local function lab(st) return (V.on and VL or LABEL)[st] end
@@ -132,7 +132,7 @@ local function open_sheet(path)
   local s = C.slurp(path, true)
   local sh, err = C.parse(path, s)
   if not sh then r.MB(err, T, 0); return false end
-  if #sh.all == 0 then r.MB("읽을 줄이 없어요.", T, 0); return false end
+  if #sh.all == 0 then r.MB("There are no rows to read.", T, 0); return false end
   local before = {}
   for _, a in ipairs(L) do before[a.name] = a.text or true end
   local first = #L == 0
@@ -148,18 +148,18 @@ local function open_sheet(path)
   merge(sh, map)
   sheet, raw, news = path, s, nil
   save()
-  r.Undo_EndBlock("시트 반영", -1)
+  r.Undo_EndBlock("Apply sheet", -1)
   local new, now = 0, {}
   for _, a in ipairs(L) do now[a.name] = true; if not before[a.name] then new = new + 1 end end
-  if first then say("시트에서 " .. #sh.all .. "개를 읽었어요.")
+  if first then say("Read " .. #sh.all .. " sounds from the sheet.")
   else
     local ren, gone = 0, 0
     for _ in pairs(map) do ren = ren + 1 end
     for k in pairs(before) do if not now[k] and not map[k] then gone = gone + 1 end end
-    say("시트 반영: 새 이름 " .. (new - ren) .. "개, 바뀐 이름 " .. ren .. "개, 없어진 이름 " .. gone .. "개")
+    say("Sheet applied: " .. (new - ren) .. " new, " .. ren .. " renamed, " .. gone .. " removed")
   end
   if #sh.skip > 0 then
-    r.MB("이름에 문제가 있어서 빠진 줄 " .. #sh.skip .. "개:\n- " .. table.concat(sh.skip, "\n- ", 1, math.min(10, #sh.skip)), T, 0)
+    r.MB("Rows skipped because of their names (" .. #sh.skip .. "):\n- " .. table.concat(sh.skip, "\n- ", 1, math.min(10, #sh.skip)), T, 0)
   end
   change = -1
   return true
@@ -195,7 +195,7 @@ local function load_project(moved)               -- moved: 다른 프로젝트�
     local s, sh = C.slurp(sheet, true), nil
     if s then sh = C.parse(sheet, s) end
     if sh then for _, a in ipairs(sh.all) do by[a.name] = a end; raw = s
-    else say((V.on and "script.csv" or "시트 파일") .. "를 못 찾았어요. 창에 다시 끌어다 놓으세요.") end
+    else say((V.on and "script.csv" or "The sheet file") .. " was not found. Drop it on this window again.") end
   end
   if V.on then
     for _, x in ipairs(load_long("mark")) do local n, k = x:match("^(.-)=(.*)$"); if n then V.mark[n] = k end end
@@ -437,12 +437,12 @@ local function add_region(a, x, y)
     C.move_note(g.a, x, y - x)
     reg[a.name] = { a = x, b = y, name = a.name, id = g.id }
     V.settle(a, x, y)
-    return a.name, old and "전 테이크는 음소거" or "빈 리전을 옮겨 옴"
+    return a.name, old and "previous take muted" or "moved its empty region here"
   end
   local b = g and variant(a) or a
   local i = r.AddProjectMarker2(0, true, x, y, b.name, -1, C.color(b))
   reg[b.name] = { a = x, b = y, name = b.name, id = i }
-  return b.name, g and "같은 이름이 있어서 번호를 올림" or nil
+  return b.name, g and "name in use, number raised" or nil
 end
 -- 있는 리전 g의 이름을 a로 (구간도 x~y로)
 local function assign(g, a, x, y)
@@ -478,28 +478,28 @@ local function name_sound(a, cl)
   if crosses(x, y, g.id) then return nil end
   if g.name == a.name then
     r.SetProjectMarker3(0, g.id, true, x, y, a.name, C.color(a)); C.move_note(g.a, x, y - x)
-    return a.name, "소리 길이에 맞춤"
+    return a.name, "fitted to the sound"
   end
-  return assign(g, a, x, y), (g.name ~= "" and g.name or "이름 없는 리전") .. "의 이름을 바꿈"
+  return assign(g, a, x, y), "renamed from " .. (g.name ~= "" and g.name or "an unnamed region")
 end
 
 -- 놓기 전에 무슨 일이 생길지 한 줄로
 local function preview(list, t, it)
   local a = list[1]
   local cur = a and reg[a.name]
-  local again = cur and has_sound(cur) and V.on and " (전 테이크는 음소거)" or cur and has_sound(cur) and " (" .. free_name(a.name):match("_%d+$") .. "로)" or ""
+  local again = cur and has_sound(cur) and V.on and " (previous take muted)" or cur and has_sound(cur) and " (as " .. free_name(a.name):match("_%d+$") .. ")" or ""
   if it and M.is_audio(it) then
     local n = #clusters(it)
-    if #list > 1 then return n > 1 and "고른 소리 " .. n .. "묶음에 차례로" or "한 소리에는 첫 이름만" end
-    return "이 소리에 이름 붙이기" .. again
+    if #list > 1 then return n > 1 and "Name " .. n .. " selected sounds in order" or "Only the first name fits one sound" end
+    return "Name this sound" .. again
   end
   local g = at_time(t)
   if g and #list == 1 then
-    if g.name == a.name then return "이미 그 이름" end
-    return "이름 바꾸기: " .. (g.name ~= "" and g.name or "이름 없음") .. again
+    if g.name == a.name then return "Already has this name" end
+    return "Rename: " .. (g.name ~= "" and g.name or "unnamed") .. again
   end
-  if #list > 1 then return clock(t) .. "부터 " .. #list .. "개 늘어놓기" end
-  return clock(t) .. (cur and again == "" and " 로 빈 리전 옮기기" or " 에 새 리전") .. again
+  if #list > 1 then return "Place " .. #list .. " regions from " .. clock(t) end
+  return (cur and again == "" and "Move the empty region to " or "New region at ") .. clock(t) .. again
 end
 
 local function drop(list, t, it)
@@ -516,9 +516,9 @@ local function drop(list, t, it)
       if n then made[#made + 1] = n; why = w else left = left + 1 end
     end
   elseif g and #list == 1 then                 -- 있는 리전 안에 놓음
-    if g.name == list[1].name then why = "이미 그 이름이에요." else
+    if g.name == list[1].name then why = "It already has this name." else
       made[1] = assign(g, list[1], g.a, g.b)
-      why = (g.name ~= "" and g.name or "이름 없는 리전") .. "의 이름을 바꿈"
+      why = "renamed from " .. (g.name ~= "" and g.name or "an unnamed region")
     end
   else                                         -- 빈 자리에 놓음: 순서대로 늘어놓기
     local p = t
@@ -533,11 +533,11 @@ local function drop(list, t, it)
     end
   end
   if V.on then save() end
-  r.Undo_EndBlock("시트 이름으로 리전 만들기", -1)
+  r.Undo_EndBlock("Create regions from sheet names", -1)
   r.UpdateArrange()
-  if #made == 0 then say(why or "다른 리전과 겹쳐서 만들지 않았어요.")
-  elseif #made == 1 and left == 0 then say(made[1] .. (why and " (" .. why .. ")" or " 만듦"))
-  else say("리전 " .. #made .. "개" .. (left > 0 and ". 소리가 모자라서 " .. left .. "개 남음" or " 만듦")) end
+  if #made == 0 then say(why or "Not created: it would overlap another region.")
+  elseif #made == 1 and left == 0 then say(made[1] .. (why and " (" .. why .. ")" or " created"))
+  else say("Regions created: " .. #made .. (left > 0 and ". Not enough sounds for " .. left .. " more" or "")) end
   change = -1
 end
 
@@ -547,16 +547,16 @@ local function put_all(list, tracks)
   for _, a in ipairs(list) do if not reg[a.name] then todo[#todo + 1] = a end end
   if tracks then
     local R = C.build(list, {})
-    say("트랙 " .. R.made .. "개, 리전 " .. R.new .. "개 만듦. 넣은 소리 " .. R.placed .. "개")
-  elseif #todo == 0 then say("리전이 이미 다 있어요."); return
+    say("Created " .. R.made .. " tracks and " .. R.new .. " regions. Sounds placed: " .. R.placed)
+  elseif #todo == 0 then say("All the regions already exist."); return
   else
     r.Undo_BeginBlock()
     local p = r.GetProjectLength(0)
     for _, g in pairs(reg) do p = math.max(p, g.b) end
     p = p > 0 and p + 2 or 1
     for _, a in ipairs(todo) do local len = C.length(a); add_region(a, p, p + len); p = p + len + 1 end
-    r.Undo_EndBlock("시트 전체로 리전 만들기", -1)
-    say("리전 " .. #todo .. "개를 순서대로 만듦")
+    r.Undo_EndBlock("Create all regions from the sheet", -1)
+    say("Created " .. #todo .. " regions in order")
   end
   r.Main_OnCommand(40295, 0)
   r.UpdateArrange(); change = -1
@@ -579,47 +579,47 @@ local function next_empty()
     for i, a in ipairs(view) do
       if a.st == want then
         sel = { [a.name] = true }; anchor = i; go(a); show_row(i)
-        say(want == "empty" and (V.on and "녹음할 차례예요." or "소리를 만들 차례: " .. a.name) or "리전이 없어요. 타임라인에 끌어다 놓으세요.")
+        say(want == "empty" and (V.on and "Next line to record." or "Next sound to make: " .. a.name) or "No region yet. Drag it onto the timeline.")
         return
       end
     end
   end
-  say(V.on and "녹음할 대사가 없어요. 다 채웠어요." or "빈 소리가 없어요. 다 채웠어요.")
+  say(V.on and "Nothing left to record." or "No empty sounds left.")
 end
 local function run(f)
   HJ_QUIET, HJ_NAMES = true, V.others()
   for _, a in ipairs(L) do HJ_NAMES[a.name] = true end
   local ok, e = pcall(dofile, DIR .. f)
   HJ_QUIET, HJ_NAMES = nil, nil
-  if not ok then r.MB("실행하지 못했어요.\n" .. tostring(e), T, 0) end
+  if not ok then r.MB("Could not run.\n" .. tostring(e), T, 0) end
   change = -1
 end
 
 -- 검사하고 문제가 없으면 바로 렌더 창으로
 local function export()
-  if not C.home() then r.MB("먼저 프로젝트를 저장해 주세요 (Ctrl+S).\n저장한 폴더 옆 Renders에 파일이 생겨요.", T, 0); return end
+  if not C.home() then r.MB("Save the project first (Ctrl+S).\nFiles go into a Renders folder next to it.", T, 0); return end
   refresh()
   local known = V.others()
   for _, a in ipairs(L) do known[a.name] = true end
   local bad, empty, n = M.check(known)
-  if n == 0 then say("리전이 없어요. 이름을 타임라인에 끌어다 놓으세요."); return end
-  if empty == n then say("소리가 든 리전이 없어요."); return end
+  if n == 0 then say("No regions yet. Drag names onto the timeline."); return end
+  if empty == n then say("No region has sound yet."); return end
   if #L > 0 then
     for _, g in ipairs(M.regions()) do
-      if not known[g.name] and has_sound(g) then bad[#bad + 1] = { name = g.name, text = (g.name ~= "" and g.name or "(이름 없음)") .. ": 목록에 없는 이름" } end
+      if not known[g.name] and has_sound(g) then bad[#bad + 1] = { name = g.name, text = (g.name ~= "" and g.name or "(unnamed)") .. ": not in the list" } end
     end
   end
   if #bad > 0 then
     local t = {}
     for i = 1, math.min(12, #bad) do t[i] = "- " .. bad[i].text end
-    if #bad > 12 then t[#t + 1] = "… 그 밖에 " .. (#bad - 12) .. "개" end
-    if r.MB("확인할 것 " .. #bad .. "개\n\n" .. table.concat(t, "\n") .. "\n\n그래도 내보낼까요?", T, 4) ~= 6 then
+    if #bad > 12 then t[#t + 1] = "… and " .. (#bad - 12) .. " more" end
+    if r.MB("Things to check: " .. #bad .. "\n\n" .. table.concat(t, "\n") .. "\n\nExport anyway?", T, 4) ~= 6 then
       local g = reg[bad[1].name]
-      if g then go(g); if known[g.name] then sel = { [g.name] = true } end; say("첫 번째 문제로 이동했어요.") end
+      if g then go(g); if known[g.name] then sel = { [g.name] = true } end; say("Moved to the first problem.") end
       return
     end
   end
-  say("소리가 든 리전 " .. (n - empty) .. "개를 내보내요." .. (empty > 0 and " 빈 리전 " .. empty .. "개는 빠져요." or ""))
+  say("Exporting " .. (n - empty) .. " regions with sound." .. (empty > 0 and " Empty regions left out: " .. empty .. "." or ""))
   run("HJ_3_RenderSetup.lua")
 end
 
@@ -628,13 +628,13 @@ local function arrange()
   refresh()
   local all, order, used = M.regions(), {}, {}
   for _, a in ipairs(L) do if reg[a.name] and not used[reg[a.name].id] then local g = reg[a.name]; g.owner = V.on and a.scene or a.owner; order[#order + 1] = g; used[g.id] = true end end
-  if #order < 2 then say("목록에 있는 리전이 두 개 이상이어야 해요."); return end
+  if #order < 2 then say("This needs at least two regions from the list."); return end
   for _, g in ipairs(all) do if not used[g.id] then order[#order + 1] = g end end
   local first = math.huge
   for i, g in ipairs(all) do
     first = math.min(first, g.a)
     for j = i + 1, #all do
-      if all[j].a < g.b - 0.0005 and all[j].b > g.a + 0.0005 then r.MB(g.name .. " 과(와) " .. all[j].name .. " 리전이 겹쳐 있어요.\n먼저 떼어 놓아 주세요.", T, 0); return end
+      if all[j].a < g.b - 0.0005 and all[j].b > g.a + 0.0005 then r.MB(g.name .. " and " .. all[j].name .. " overlap.\nSeparate them first.", T, 0); return end
     end
   end
   local loose, auto = 0, 0
@@ -653,9 +653,9 @@ local function arrange()
     local t = r.GetTrack(0, i)
     for e = 0, r.CountTrackEnvelopes(t) - 1 do if r.CountEnvelopePoints(r.GetTrackEnvelope(t, e)) > 1 then auto = auto + 1 end end
   end
-  local q = "리전 " .. #order .. "개와 안에 든 소리를 목록 순서대로 옮길까요?\nCtrl+Z로 되돌릴 수 있어요."
-  if loose > 0 then q = q .. "\n\n주의: 리전 밖 소리 " .. loose .. "개는 그 자리에 남아요." end
-  if auto > 0 then q = q .. "\n\n주의: 트랙 오토메이션은 같이 옮겨지지 않아요." end
+  local q = "Move " .. #order .. " regions and the sounds inside them into list order?\nYou can undo this with Ctrl+Z."
+  if loose > 0 then q = q .. "\n\nNote: sounds outside regions stay where they are (" .. loose .. ")." end
+  if auto > 0 then q = q .. "\n\nNote: track automation does not move with them." end
   if r.MB(q, T, 1) ~= 1 then return end
   r.Undo_BeginBlock(); r.PreventUIRefresh(1)
   local pos, owner, mark = first, nil, {}
@@ -670,17 +670,17 @@ local function arrange()
     r.SetProjectMarker3(0, g.id, true, pos, pos + g.b - g.a, g.name, g.color)
     pos = pos + g.stop - g.a + 1
   end
-  r.PreventUIRefresh(-1); r.Undo_EndBlock("타임라인을 목록 순서로 정리", -1)
+  r.PreventUIRefresh(-1); r.Undo_EndBlock("Arrange timeline in list order", -1)
   r.UpdateArrange(); change = -1
-  say("리전 " .. #order .. "개를 목록 순서대로 늘어놓았어요.")
+  say("Arranged " .. #order .. " regions in list order.")
 end
 
 -- 진행 상황을 엑셀에서 열리는 CSV로
 local function progress()
   local home = C.home()
-  if not home then say("먼저 프로젝트를 저장해 주세요 (Ctrl+S)."); return end
+  if not home then say("Save the project first (Ctrl+S)."); return end
   refresh()
-  local t = { V.on and "번호,파일이름,캐릭터,대사,진행,길이(초)" or "No,이름,대상,설명,진행,길이(초)" }
+  local t = { V.on and "No,File Name,Character,Line,Progress,Length (s)" or "No,Name,Category,Description,Progress,Length (s)" }
   for _, a in ipairs(L) do
     if not a.hide then
       local g = reg[a.name]
@@ -691,15 +691,15 @@ local function progress()
   end
   local file = V.on and "Script_Progress.csv" or "SoundList_Progress.csv"
   if not C.X.write(home .. file, "\239\187\191" .. table.concat(t, "\r\n") .. "\r\n") then
-    r.MB("파일을 쓰지 못했어요.\n" .. file .. "가 엑셀에서 열려 있으면 닫아 주세요.", T, 0); return
+    r.MB("Could not write the file.\n" .. "If " .. file .. " is open in Excel, close it first.", T, 0); return
   end
-  say("프로젝트 폴더에 " .. file .. "로 저장했어요.")
+  say("Saved " .. file .. " in the project folder.")
 end
 
 -- 내보낸 파일을 시트의 경로 칸대로 폴더에 나눠 복사
 local function to_unreal()
   local home = C.home()
-  if not home then say("먼저 프로젝트를 저장해 주세요 (Ctrl+S)."); return end
+  if not home then say("Save the project first (Ctrl+S)."); return end
   refresh()
   local base, n, fail = {}, 0, 0
   local function stem(v) return (v:gsub("_%d+$", "")) end
@@ -717,38 +717,38 @@ local function to_unreal()
       if f then f:write(s); f:close(); n = n + 1 else fail = fail + 1 end
     end
   end
-  if n + fail == 0 then say("아직 내보낸 파일이 없어요.")
-  else say("Unreal 폴더에 " .. n .. "개를 나눠 담았어요." .. (fail > 0 and " 실패 " .. fail .. "개" or "")) end
+  if n + fail == 0 then say("Nothing has been exported yet.")
+  else say("Sorted " .. n .. " files into the Unreal folder." .. (fail > 0 and " Failed: " .. fail or "")) end
 end
 
 ------------------------------------------------------------------ 목록 고치기
 local function add_name()
-  local ok, v = r.GetUserInputs("이름 추가", 2, "이름 (영문 숫자 _),설명,extrawidth=260", "SW_,")
+  local ok, v = r.GetUserInputs("Add name", 2, "Name (A-Z 0-9 _),Description,extrawidth=260", "SW_,")
   if not ok then return end
   local n, d = v:match("^(.-),(.*)$")
   n = C.trim(n):gsub("%s+", "_")
-  if not n:match("^[%w_]+$") or n == "SW_" then r.MB("영문, 숫자, 밑줄(_)만 써 주세요.", T, 0); return end
+  if not n:match("^[%w_]+$") or n == "SW_" then r.MB("Use only English letters, numbers and underscores (_).", T, 0); return end
   if not n:match("_%d%d$") then n = n:gsub("_+$", "") .. "_01" end
-  for _, a in ipairs(L) do if a.name == n then a.hide = nil; say("이미 목록에 있어요."); save(); return end end
+  for _, a in ipairs(L) do if a.name == n then a.hide = nil; say("It is already in the list."); save(); return end end
   local a = guess(n); a.desc, a.manual = C.trim(d), true
   local at = #L
   for i, b in ipairs(L) do if sel[b.name] then at = i end end
   table.insert(L, at + 1, a)
   sel = { [n] = true }; save(); change = -1
-  say(n .. " 추가함")
+  say(n .. " added")
 end
 local function rename_own(a)
-  local ok, v = r.GetUserInputs("이름 바꾸기", 2, "이름,설명,extrawidth=260", a.name .. "," .. (a.desc or ""):gsub(",", " "))
+  local ok, v = r.GetUserInputs("Rename", 2, "Name,Description,extrawidth=260", a.name .. "," .. (a.desc or ""):gsub(",", " "))
   if not ok then return end
   local n, d = v:match("^(.-),(.*)$")
   n = C.trim(n)
-  if not n:match("^[%w_]+$") then r.MB("영문, 숫자, 밑줄(_)만 써 주세요.", T, 0); return end
-  for _, b in ipairs(L) do if b ~= a and b.name == n then r.MB("같은 이름이 있어요.", T, 0); return end end
+  if not n:match("^[%w_]+$") then r.MB("Use only English letters, numbers and underscores (_).", T, 0); return end
+  for _, b in ipairs(L) do if b ~= a and b.name == n then r.MB("That name is already used.", T, 0); return end end
   local g = reg[a.name]
   if g and n ~= a.name and g.id then
     r.Undo_BeginBlock()
     r.SetProjectMarker3(0, g.id, true, g.a, g.b, n, g.color)
-    r.Undo_EndBlock("리전 이름 바꾸기", -1)
+    r.Undo_EndBlock("Rename region", -1)
   end
   a.name, a.desc = n, C.trim(d); sel = { [n] = true }; save(); change = -1
 end
@@ -793,10 +793,10 @@ local function from_regions()
     else local a = guess(g.name); a.manual = true; L[#L + 1] = a; known[g.name] = a; n = n + 1 end
   end
   save(); change = -1
-  say("리전 이름 " .. n .. "개를 목록에 넣음" .. (odd > 0 and ". 영문이 아닌 이름 " .. odd .. "개는 뺌" or ""))
+  say("Added " .. n .. " region names to the list" .. (odd > 0 and ". Skipped names with other characters: " .. odd or ""))
 end
 local function pick_sheet()
-  local ok, p = r.GetUserFileNameForRead((C.home() or "") .. "*.xlsx", "사운드 시트 고르기 (.xlsx, .csv)", "")
+  local ok, p = r.GetUserFileNameForRead((C.home() or "") .. "*.xlsx", "Choose a sound sheet (.xlsx, .csv)", "")
   if ok then open_sheet(p) end
 end
 
@@ -836,12 +836,12 @@ function V.rebuild()
 end
 function V.start(s, path, name)                -- 대본 내용을 읽어 확인 화면으로
   local ok, rows, err = pcall(C.script.read, s)
-  if not ok then r.MB("대본을 읽지 못했어요.\n" .. tostring(rows), T, 0); return end
+  if not ok then r.MB("Could not read the script.\n" .. tostring(rows), T, 0); return end
   if not rows then r.MB(err, T, 0); return end
   if not V.on then V.tab(true) end
   local add = false
   if #L > 0 and (path or "") ~= V.src or #L > 0 and not path then
-    local k = r.MB("지금 목록에 대사 " .. #L .. "줄이 있어요.\n\n예: 같은 대본을 고친 것. 지금 목록과 맞춰서 바꾸기\n아니요: 다른 대본. 지금 목록 뒤에 더하기", T, 3)
+    local k = r.MB("The list already has " .. #L .. " lines.\n\nYes: this is an edited version of the same script. Update the list\nNo: this is a different script. Add it after the list", T, 3)
     if k == 2 then return end
     add = k == 7
   end
@@ -851,7 +851,7 @@ function V.start(s, path, name)                -- 대본 내용을 읽어 확인
   end
   V.review = { rows = rows, raw = s, path = path or "", name = name, scroll = 0, sel = {}, add = add }
   V.rebuild()
-  if #V.review.list == 0 then say("대사를 못 찾았어요. 대사인 줄을 골라 오른쪽 클릭으로 알려 주세요.") end
+  if #V.review.list == 0 then say("No dialogue found. Select the dialogue rows and right-click to mark them.") end
 end
 function V.clip()                              -- 복사해 둔 글
   local s
@@ -863,13 +863,13 @@ function V.clip()                              -- 복사해 둔 글
     X.powershell("[IO.File]::WriteAllText(" .. X.quote(o) .. ",(Get-Clipboard -Raw))")
     s = X.slurp(o); os.remove(o)
   end
-  if not s or s:gsub("%s", "") == "" then r.MB("복사한 글이 없어요.\n" .. (V.on and "대본을 전체 선택(Ctrl+A)하고" or "시트에서 넣을 줄이나 이름 칸을 고르고") .. " 복사(Ctrl+C)한 뒤 다시 눌러 주세요.", T, 0); return end
+  if not s or s:gsub("%s", "") == "" then r.MB("Nothing has been copied.\n" .. (V.on and "Select the whole script (Ctrl+A)," or "Select the rows or the name column in your sheet,") .. " copy it (Ctrl+C) and try again.", T, 0); return end
   return s
 end
 -- 엑셀이나 구글 시트에서 복사한 줄을 목록에 더함. 제목 줄이 없어도, 이름 칸만 복사해도 됨
 function V.paste_sheet(s)
   local sh, err = C.parse("", s)
-  if not sh or #sh.all == 0 then r.MB((err or "넣을 이름이 없어요.") .. "\n\n대사 대본이면 위의 '대사 대본'을 눌러 주세요.", T, 0); return end
+  if not sh or #sh.all == 0 then r.MB((err or "There are no names to add.") .. "\n\nIf this is a dialogue script, click 'Dialogue Script' at the top.", T, 0); return end
   local by, at, new, same = {}, #L, 0, 0
   for i, b in ipairs(L) do by[b.name] = b; if sel[b.name] then at = i end end
   r.Undo_BeginBlock()
@@ -883,26 +883,26 @@ function V.paste_sheet(s)
       at = at + 1; table.insert(L, at, a); by[a.name] = a; new = new + 1
     end
   end
-  save(); r.Undo_EndBlock("시트 붙여넣기", -1)
+  save(); r.Undo_EndBlock("Paste sheet", -1)
   sel, change = {}, -1
-  say("붙여넣기: 새 이름 " .. new .. "개" .. (same > 0 and ", 이미 있던 이름 " .. same .. "개" or "") .. ". 타임라인으로 끌어다 쓰세요.")
+  say("Pasted: " .. new .. " new names" .. (same > 0 and ", " .. same .. " already listed" or "") .. ". Drag them onto the timeline.")
   if #sh.skip > 0 then
-    r.MB("이름에 문제가 있어서 빠진 줄 " .. #sh.skip .. "개:\n- " .. table.concat(sh.skip, "\n- ", 1, math.min(10, #sh.skip)), T, 0)
+    r.MB("Rows skipped because of their names (" .. #sh.skip .. "):\n- " .. table.concat(sh.skip, "\n- ", 1, math.min(10, #sh.skip)), T, 0)
   end
 end
 function V.paste()
   local s = V.clip()
   if not s then return end
-  if C.script.is_script(s) then return V.start(s, nil, "붙여넣은 대본") end
+  if C.script.is_script(s) then return V.start(s, nil, "Pasted script") end
   if not V.on then return V.paste_sheet(s) end
   V.set(false)                                 -- 대사 쪽에 효과음 시트를 붙여넣었으면 효과음 쪽으로
   local sfx = C.parse("", s)
   V.set(true)
   if sfx and #sfx.all > 0 then V.tab(false); return V.paste_sheet(s) end
-  V.start(s, nil, "붙여넣은 대본")
+  V.start(s, nil, "Pasted script")
 end
 function V.pick()
-  local ok, p = r.GetUserFileNameForRead(C.home() or "", "대본 고르기 (.docx .hwpx .txt .xlsx .csv)", "")
+  local ok, p = r.GetUserFileNameForRead(C.home() or "", "Choose a script (.docx .hwpx .txt .xlsx .csv)", "")
   if ok then V.file(p) end
 end
 -- 정리한 대본 파일 쓰기
@@ -913,15 +913,15 @@ function V.write()
     out[i] = { name = a.name, who = a.who, ctx = a.ctx, text = a.text, dir = a.dir, scene = a.scene, code = a.code, type = a.type, power = a.power, takes = a.takes, snd = a.snd }
   end
   local s = C.script.csv(out)
-  if not C.X.write(sheet, s) then r.MB("script.csv를 쓰지 못했어요.\n엑셀에서 열려 있으면 닫고 다시 해 주세요.", T, 0); return false end
+  if not C.X.write(sheet, s) then r.MB("Could not write script.csv.\nIf it is open in Excel, close it and try again.", T, 0); return false end
   raw = s; V.keep_no(); save(); change = -1
   return true
 end
 function V.accept()
   local R = V.review
-  if #R.list == 0 then say("넣을 대사가 없어요."); return end
+  if #R.list == 0 then say("There are no lines to add."); return end
   if not C.home() then
-    r.MB("정리한 대본과 녹음을 둘 폴더가 필요해요.\n이어서 뜨는 창에서 프로젝트를 저장해 주세요.", T, 0)
+    r.MB("The script and recordings need a folder.\nSave the project in the next window.", T, 0)
     r.Main_OnCommand(40026, 0)
     if not C.home() then return end
   end
@@ -947,7 +947,7 @@ function V.accept()
     R.list = all
   end
   local s = C.script.csv(R.list)
-  if not C.X.write(path, s) then r.MB("script.csv를 쓰지 못했어요.\n엑셀에서 열려 있으면 닫고 다시 눌러 주세요.", T, 0); return end
+  if not C.X.write(path, s) then r.MB("Could not write script.csv.\nIf it is open in Excel, close it and try again.", T, 0); return end
   r.Undo_BeginBlock()
   C.rename_map(R.info.map); V.remark(R.info.map)
   sheet, raw, news = path, s, nil
@@ -964,12 +964,12 @@ function V.accept()
   V.sig = V.src_raw and V.sign(V.src_raw) or ""
   V.review = nil
   save()
-  r.Undo_EndBlock("대본 반영", -1)
+  r.Undo_EndBlock("Apply script", -1)
   V.p, V.path = nil, nil                       -- 처음 저장하면서 바뀐 경로는 다른 프로젝트로 보지 않음
   sel, scroll, change = {}, 0, -1
-  if R.add then say("목록 뒤에 더했어요. 모두 " .. #L .. "줄이에요.")
-  elseif R.again then say("대본 반영: 새 대사 " .. R.info.new .. "줄, 바뀐 대사 " .. R.info.changed .. "줄, 빠진 대사 " .. R.info.gone .. "줄")
-  else say("대사 " .. #L .. "줄을 넣었어요. '모두 넣기'는 녹음 전 자리 만들기, '녹음 자르기'는 이미 녹음한 소리에 이름 붙이기예요.") end
+  if R.add then say("Added to the end of the list. Total lines: " .. #L .. ".")
+  elseif R.again then say("Script applied: " .. R.info.new .. " new lines, " .. R.info.changed .. " changed, " .. R.info.gone .. " removed")
+  else say("Added " .. #L .. " lines. 'Add all' makes regions to record into. 'Split recording' names audio you already recorded.") end
 end
 function V.refix(f)                            -- 확인 화면에서 고른 줄들을 고침
   local R = V.review
@@ -979,7 +979,7 @@ function V.refix(f)                            -- 확인 화면에서 고른 줄
   V.rebuild()
 end
 function V.new_who()
-  local ok, v = r.GetUserInputs("새 캐릭터", 1, "캐릭터 이름,extrawidth=200", "")
+  local ok, v = r.GetUserInputs("New character", 1, "Character name,extrawidth=200", "")
   v = ok and C.trim(v):gsub("[|\t]", "") or ""
   if v ~= "" then V.alias[v] = nil; V.refix("line|" .. v) end
 end
@@ -987,44 +987,44 @@ function V.line_menu()
   local R, t = V.review, {}
   local n = 0
   for _ in pairs(R.sel) do n = n + 1 end
-  local many = n > 1 and n .. "줄 " or ""
+  local many = n > 1 and n .. " lines: " or ""
   if #R.who > 0 then
-    t[1] = { many .. "대사로", sub = ">" }
+    t[1] = { many .. "Mark as dialogue", sub = ">" }
     for i = 1, math.min(#R.who, 40) do local w = R.who[i]; t[#t + 1] = { w, function() V.refix("line|" .. w) end } end
-    t[#t + 1] = { "새 캐릭터…", V.new_who, sub = "<" }
-  else t[1] = { many .. "대사로 (캐릭터 이름 쓰기)…", V.new_who } end
-  t[#t + 1] = { many .. "앞 대사에 이어 붙이기", function() V.refix("join") end }
-  t[#t + 1] = { many .. "지문으로 (녹음 안 함)", function() V.refix("note") end }
-  t[#t + 1] = { many .. "장면 제목으로", function() V.refix("scene") end }
+    t[#t + 1] = { "New character…", V.new_who, sub = "<" }
+  else t[1] = { many .. "Mark as dialogue (enter character)…", V.new_who } end
+  t[#t + 1] = { many .. "Join to the previous line", function() V.refix("join") end }
+  t[#t + 1] = { many .. "Mark as direction (not recorded)", function() V.refix("note") end }
+  t[#t + 1] = { many .. "Mark as scene title", function() V.refix("scene") end }
   menu_do(t)
 end
 function V.code_of(w) return V.codes[w] or C.script.code(w) end
 function V.who_menu(w)
   local R, t = V.review, {}
-  t[1] = { "영문 이름 바꾸기 (" .. V.code_of(w) .. ")", function()
-    local ok, v = r.GetUserInputs("파일 이름에 쓸 영문", 1, clean(w):gsub(",", " ") .. ",extrawidth=160", V.code_of(w))
+  t[1] = { "Change file code (" .. V.code_of(w) .. ")", function()
+    local ok, v = r.GetUserInputs("Code used in file names", 1, clean(w):gsub(",", " ") .. ",extrawidth=160", V.code_of(w))
     if not ok then return end
     v = C.trim(v)
-    if not v:match("^%w+$") then r.MB("영문과 숫자만, 띄어쓰기 없이 써 주세요.", T, 0); return end
+    if not v:match("^%w+$") then r.MB("Use only English letters and numbers, with no spaces.", T, 0); return end
     V.codes[w] = v; V.rebuild()
   end, off = R.fixed[w] }
   if #R.who > 1 then
-    t[2] = { "다른 캐릭터와 같은 사람", sub = ">" }
+    t[2] = { "Same person as", sub = ">" }
     local list = {}
     for _, x in ipairs(R.who) do if x ~= w and #list < 40 then list[#list + 1] = x end end
     for i, x in ipairs(list) do t[#t + 1] = { x, function() V.alias[w] = x; if V.alias[x] == w then V.alias[x] = nil end; V.rebuild() end, sub = i == #list and "<" or nil } end
   end
-  t[#t + 1] = { "캐릭터가 아니에요 (지문으로)", function() V.alias[w] = "-"; V.rebuild() end }
+  t[#t + 1] = { "Not a character (mark as direction)", function() V.alias[w] = "-"; V.rebuild() end }
   menu_do(t)
 end
 -- 끌어다 놓거나 고른 파일. 대본이면 true
 function V.file(p)
   local e = p:lower():match("%.(%w+)$") or ""
   local s = C.slurp(p, true)
-  if not s then r.MB("파일을 열 수 없어요.\n워드나 엑셀에서 열려 있으면 닫고 다시 해 주세요.", T, 0); return true end
+  if not s then r.MB("Could not open the file.\nIf it is open in Word or Excel, close it and try again.", T, 0); return true end
   if e == "csv" then                           -- 이미 정리된 script.csv
     local head = s:sub(1, 600)
-    if head:find("파일이름", 1, true) and head:find("캐릭터", 1, true) and head:find("대사", 1, true) then
+    if head:find("File Name,Character", 1, true) or head:find("파일이름", 1, true) and head:find("캐릭터", 1, true) and head:find("대사", 1, true) then
       if not V.on then V.tab(true) end
       V.review = nil
       if open_sheet(p) then V.keep_no() end
@@ -1179,28 +1179,28 @@ function V.report(made, left, skip)
   for _, x in ipairs(made) do now[x] = true end
   filter()
   for i, a in ipairs(view) do if now[a.name] and a.flag == "odd" then n = n + 1; first = first or i end end
-  local t = "대사 " .. #made .. "줄에 이름을 붙였어요."
-  if left > 0 then t = t .. " 겹쳐서 못 붙인 소리 " .. left .. "개." end
+  local t = "Named " .. #made .. " lines."
+  if left > 0 then t = t .. " Not named because of overlaps: " .. left .. "." end
   if skip and #skip > 0 then                   -- 다시 읽은 것 같은 자리의 바로 다음 대사를 보여 줌
-    t = t .. " 이름 없이 남긴 소리 " .. #skip .. "개. 이 근처를 들어 보세요."
+    t = t .. " Left unnamed: " .. #skip .. ". Listen around here."
     first = nil
     for i, a in ipairs(view) do
       local g = reg[a.name]
       if g and g.a >= skip[1].b - 0.001 and (not first or g.a < reg[view[first].name].a) then first = i end
     end
-  elseif first then t = t .. " 길이가 이상한 " .. n .. "줄부터 들어 보세요." end
+  elseif first then t = t .. " Lengths that look wrong: " .. n .. ". Listen to those first." end
   if first then sel = { [view[first].name] = true }; go(view[first]); show_row(first) end
   say(t)
 end
 function V.cut(items, lines)                   -- lines가 있으면 자른 뒤 차례로 이름을 붙임
-  V.job = { text = "소리 살피는 중", co = coroutine.create(function()
+  V.job = { text = "Scanning audio", co = coroutine.create(function()
     local found, total = {}, 0
     for i, it in ipairs(items) do
-      V.job.text = "소리 살피는 중" .. (#items > 1 and " (" .. i .. "/" .. #items .. ")" or "")
+      V.job.text = "Scanning audio" .. (#items > 1 and " (" .. i .. "/" .. #items .. ")" or "")
       local f = V.phrases(V.levels(it))
       if f then found[#found + 1] = { it = it, cut = f } end
     end
-    if #found == 0 then r.MB("말소리와 조용한 부분을 가르지 못했어요.\n배경 소음이 크거나 음악이 섞인 소리일 수 있어요.", T, 0); return end
+    if #found == 0 then r.MB("Could not tell speech from silence.\nThe recording may be noisy or have music in it.", T, 0); return end
     local gap, fit = V.gap, false
     if lines then
       local all = function(g) local t = {}; for _, x in ipairs(found) do for _, p in ipairs(x.cut(g)) do t[#t + 1] = p end end; return t end
@@ -1213,8 +1213,8 @@ function V.cut(items, lines)                   -- lines가 있으면 자른 뒤 
     end
     for _, x in ipairs(found) do x.list = x.cut(gap); total = total + #x.list end
     if lines and not fit then
-      local q = r.MB("소리는 " .. total .. "조각, 대사는 " .. #lines .. "줄이에요.\n" .. (total > #lines and "다시 읽은 곳이 있는 것 같아요. 말 길이를 견줘서 붙이고 " .. (total - #lines) .. "조각은 이름 없이 둘게요." or "두 줄을 이어 읽었거나 빠뜨린 것 같아요. 말 길이를 견줘서 붙여 볼게요.") .. "\n틀릴 수 있으니 꼭 들어 보세요.\n\n이렇게 붙일까요? (아니요: 자르기만 함)", T, 3)
-      if q == 2 then say("그만뒀어요."); return end
+      local q = r.MB("Found " .. total .. " pieces of audio for " .. #lines .. " lines.\n" .. (total > #lines and "Some lines may have been read more than once. Pieces will be matched by length and " .. (total - #lines) .. " left unnamed." or "Some lines may have been skipped or read together. Pieces will be matched by length.") .. "\nThis can be wrong, so listen to the result.\n\nName them this way? (No: only split)", T, 3)
+      if q == 2 then say("Cancelled."); return end
       if q ~= 6 then lines = nil end
     end
     r.Undo_BeginBlock(); r.PreventUIRefresh(1)
@@ -1231,10 +1231,10 @@ function V.cut(items, lines)                   -- lines가 있으면 자른 뒤 
       A, B, skip = V.pair(cl, lines)
       made, left = V.names(A, B); save()
     end
-    r.PreventUIRefresh(-1); r.Undo_EndBlock("녹음 자르기", -1)
+    r.PreventUIRefresh(-1); r.Undo_EndBlock("Split recording", -1)
     r.UpdateArrange(); change = -1
     if made then V.report(made, left, skip)
-    else say("소리를 " .. #cl .. "조각으로 잘랐어요. 이름을 끌어다 놓으세요.") end
+    else say("Split into " .. #cl .. " pieces. Drag names onto them.") end
   end) }
 end
 function V.cut_menu()
@@ -1244,23 +1244,23 @@ function V.cut_menu()
     local tk = r.GetActiveTake(it)
     if tk and not r.TakeIsMIDI(tk) and M.is_audio(it) then items[#items + 1] = it end
   end
-  if #items == 0 and r.CountSelectedMediaItems(0) > 0 then r.MB("고른 것이 영상이거나 소리가 아니에요.\n녹음한 소리 파일을 골라 주세요.", T, 0); return end
-  if #items == 0 then r.MB("먼저 타임라인에서 녹음한 소리를 골라 주세요.\n여러 대사가 이어진 긴 녹음 하나여도 돼요.", T, 0); return end
+  if #items == 0 and r.CountSelectedMediaItems(0) > 0 then r.MB("The selected item is a video or is not audio.\nSelect a recorded audio item.", T, 0); return end
+  if #items == 0 then r.MB("Select a recording on the timeline first.\nOne long take with many lines is fine.", T, 0); return end
   local lines = V.waiting(items)
   local who = owner_f ~= "" and owner_f .. " " or ""
-  local function gap(v) return { string.format("%.1f초", v), function() V.gap = v; r.SetExtState(PREF, "gap", tostring(v), true) end, on = V.gap == v } end
+  local function gap(v) return { string.format("%.1f s", v), function() V.gap = v; r.SetExtState(PREF, "gap", tostring(v), true) end, on = V.gap == v } end
   local last = gap(1.5); last.sub = "<"
   menu_do {
-    { "쉬는 곳에서 자르고 " .. who .. "대사 " .. #lines .. "줄에 차례로 붙이기", function() V.cut(items, lines) end, off = #lines == 0 },
-    { "이미 자른 소리 " .. #items .. "개를 대사에 차례로 붙이기", function()
+    { "Split at pauses and name " .. #lines .. " " .. who .. "lines in order", function() V.cut(items, lines) end, off = #lines == 0 },
+    { "Name " .. #items .. " already split pieces in order", function()
       local A, B, skip = V.pair(clusters(items[1]), lines, #items < #lines)
       r.Undo_BeginBlock()
       local made, left = V.names(A, B)
-      save(); r.Undo_EndBlock("대사 이름 붙이기", -1); r.UpdateArrange()
+      save(); r.Undo_EndBlock("Name lines", -1); r.UpdateArrange()
       V.report(made, left, skip)
     end, off = #lines == 0 }, "",
-    { "쉬는 곳에서 자르기만", function() V.cut(items) end },
-    { "자르기만 할 때 쉼 길이", sub = ">" }, gap(0.4), gap(0.7), gap(1.0), last,
+    { "Only split at pauses", function() V.cut(items) end },
+    { "Pause length when only splitting", sub = ">" }, gap(0.4), gap(0.7), gap(1.0), last,
   }
 end
 -- 커서가 있는 소리부터 끝까지, 이 대사부터 차례로 다시 붙임 (다시 읽은 곳에서 밀렸을 때)
@@ -1280,7 +1280,7 @@ function V.shift(a)
       end
     end
   end
-  if not first then say("커서 뒤에 소리가 없어요. 맞는 소리를 먼저 누르세요."); return end
+  if not first then say("No sound after the cursor. Click the right sound first."); return end
   local cl = {}
   table.sort(list, function(p, q) return p.a < q.a end)
   for _, x in ipairs(list) do
@@ -1294,13 +1294,13 @@ function V.shift(a)
   local A, B, skip = V.pair(cl, lines, true)
   r.Undo_BeginBlock()
   local made, left = V.names(A, B)
-  save(); r.Undo_EndBlock("대사 이름 다시 붙이기", -1); r.UpdateArrange()
+  save(); r.Undo_EndBlock("Rename lines from here", -1); r.UpdateArrange()
   V.report(made, left, skip)
 end
 
 ------------------------------------------------------------------ 대사 대본: 고치기와 저장
 function V.edit(a)
-  local ok, v = r.GetUserInputs("대사 고치기", 2, "대사,연기 메모,separator=|,extrawidth=420", clean(a.text) .. "|" .. clean(a.dir))
+  local ok, v = r.GetUserInputs("Edit line", 2, "Line,Direction,separator=|,extrawidth=420", clean(a.text) .. "|" .. clean(a.dir))
   if not ok then return end
   local t, d = v:match("^(.-)|(.*)$")
   if C.trim(t) == "" then return end
@@ -1308,17 +1308,17 @@ function V.edit(a)
   a.desc, a.dir = C.trim(t), C.trim(d)
   C.voice(a)
   if a.text ~= was and reg[a.name] and reg[a.name].has then V.mark[a.name] = "redo" end
-  if V.write() then say("고친 대사를 script.csv에도 적었어요.") end
+  if V.write() then say("The edited line was saved to script.csv too.") end
 end
 function V.add()
-  if sheet == "" then r.MB("대본을 먼저 넣어 주세요.\n파일을 끌어다 놓거나 '붙여넣기'를 누르면 돼요.", T, 0); return end
+  if sheet == "" then r.MB("Add a script first.\nDrop a file here or click 'Paste'.", T, 0); return end
   local at, near = #L, L[#L]
   for i, b in ipairs(L) do if sel[b.name] then at = i; near = b end end
-  local ok, v = r.GetUserInputs("대사 추가 (고른 줄 아래에)", 3, "캐릭터,대사,연기 메모,separator=|,extrawidth=420", (near and near.who or "") .. "||")
+  local ok, v = r.GetUserInputs("Add line (below the selected one)", 3, "Character,Line,Direction,separator=|,extrawidth=420", (near and near.who or "") .. "||")
   if not ok then return end
   local p = split(v)
   local w, t = C.trim(p[1]), C.trim(p[2])
-  if w == "" or t == "" then say("캐릭터와 대사를 모두 써 주세요."); return end
+  if w == "" or t == "" then say("Fill in both the character and the line."); return end
   local code = V.code_of(w)
   for _, b in ipairs(L) do if b.who == w then code = b.code end end
   local base = "VO_" .. code .. (near and near.name:match("_S%d+%u?_%d+$") and near.name:match("(_S%d+%u?)_%d+$") or "")
@@ -1328,34 +1328,34 @@ function V.add()
   for k in pairs(reg) do count(k) end
   local a = C.voice { name = string.format("%s_%0" .. wide .. "d", base, n + 1), who = w, code = code, desc = t, dir = C.trim(p[3]), ctx = "", scene = near and near.scene or "" }
   table.insert(L, at + 1, a)
-  if V.write() then sel = { [a.name] = true }; say(a.name .. " 추가함") end
+  if V.write() then sel = { [a.name] = true }; say(a.name .. " added") end
 end
 function V.print()
   local home = C.home()
-  if not home then say("먼저 프로젝트를 저장해 주세요 (Ctrl+S)."); return end
+  if not home then say("Save the project first (Ctrl+S)."); return end
   local t = {}
   for _, a in ipairs(L) do if not a.hide and (owner_f == "" or own(a) == owner_f) then t[#t + 1] = a end end
-  if #t == 0 then say("대사가 없어요."); return end
-  local name = V.src:match("([^/\\]+)%.%w+$") or "대본"
+  if #t == 0 then say("There are no lines."); return end
+  local name = V.src:match("([^/\\]+)%.%w+$") or "Script"
   if C.X.write(home .. "Script_Print.html", C.script.html(t, name)) then
-    r.MB("프로젝트 폴더에 Script_Print.html로 저장했어요.\n두 번 눌러 열고 Ctrl+P를 누르면 인쇄하거나 PDF로 만들 수 있어요.", T, 0)
-  else r.MB("파일을 쓰지 못했어요.", T, 0) end
+    r.MB("Saved as Script_Print.html in the project folder.\nOpen it and press Ctrl+P to print it or save it as a PDF.", T, 0)
+  else r.MB("Could not write the file.", T, 0) end
 end
 function V.row_menu(a)
   local n, g = #picked(), reg[a.name]
   menu_do {
-    { "이 대사로 가기", function() if not go(a) then say("아직 리전이 없어요.") end end },
-    { "커서가 있는 소리에 이 대사부터 차례로 다시 붙이기", function() V.shift(a) end },
-    { "리전과 소리를 커서로 옮기기 (영상은 그대로)", function() V.move_here(a) end, off = not g }, "",
-    { "대사 고치기", function() V.edit(a) end, off = sheet == "" },
-    { a.flag == "redo" and "'다시 녹음' 표시 지우기" or "'다시 녹음'으로 표시", function()
+    { "Go to this line", function() if not go(a) then say("It has no region yet.") end end },
+    { "Rename from the sound at the cursor, starting with this line", function() V.shift(a) end },
+    { "Move region and sound to the cursor (video stays)", function() V.move_here(a) end, off = not g }, "",
+    { "Edit line", function() V.edit(a) end, off = sheet == "" },
+    { a.flag == "redo" and "Clear the 'Re-record' mark" or "Mark as 'Re-record'", function()
       V.mark[a.name] = a.flag ~= "redo" and "redo" or nil; save(); change = -1
     end, off = not (g and g.has) },
-    { "길이는 괜찮음", function() V.mark[a.name] = "fine"; save(); change = -1 end, off = a.flag ~= "odd" }, "",
-    { "파일 이름 복사 (열리는 창에서 Ctrl+C)", function() r.GetUserInputs("이름 복사", 1, "이름,extrawidth=300", a.name) end },
-    { "목록에서 빼기" .. (n > 1 and " (" .. n .. "줄)" or ""), function()
+    { "The length is fine", function() V.mark[a.name] = "fine"; save(); change = -1 end, off = a.flag ~= "odd" }, "",
+    { "Copy file name (Ctrl+C in the next window)", function() r.GetUserInputs("Copy name", 1, "Name,extrawidth=300", a.name) end },
+    { "Remove from list" .. (n > 1 and " (" .. n .. " lines)" or ""), function()
       for _, b in ipairs(L) do if sel[b.name] then b.hide = true end end
-      sel = {}; save(); change = -1; say("목록에서 뺌. 리전과 대본 파일은 그대로예요.")
+      sel = {}; save(); change = -1; say("Removed from the list. The region and the script file are unchanged.")
     end },
   }
 end
@@ -1364,18 +1364,18 @@ end
 local function move_here(a)
   refresh()
   local g, t = reg[a.name], r.GetCursorPosition()
-  if not g then say("아직 리전이 없어요."); return end
+  if not g then say("It has no region yet."); return end
   local list = M.items_in(g.a, g.b)
   local stop = g.b
   local c = crosses(t, t + stop - g.a, g.id)
-  if c then r.MB("그 자리에 " .. (c.name ~= "" and c.name or "이름 없는") .. " 리전이 있어요.\n비어 있는 곳으로 커서를 옮겨 주세요.", T, 0); return end
+  if c then r.MB((c.name ~= "" and c.name or "An unnamed region") .. " is already there.\nMove the cursor to an empty place.", T, 0); return end
   r.Undo_BeginBlock()
   for _, k in ipairs(list) do r.SetMediaItemInfo_Value(k.it, "D_POSITION", k.a + t - g.a) end
   r.SetProjectMarker3(0, g.id, true, t, t + stop - g.a, g.name, g.color or 0)
   C.move_note(g.a, t, stop - g.a)
-  r.Undo_EndBlock("리전과 소리 옮기기", -1)
+  r.Undo_EndBlock("Move region and sound", -1)
   r.UpdateArrange(); change = -1
-  say(#list > 0 and "리전과 소리 " .. #list .. "개를 옮겼어요. 영상은 그대로예요." or "빈 리전을 옮겼어요.")
+  say(#list > 0 and "Moved the region and " .. #list .. " sounds. The video stayed in place." or "Moved the empty region.")
 end
 V.move_here = move_here
 
@@ -1383,17 +1383,17 @@ local function row_menu(a)
   if V.on then return V.row_menu(a) end
   local n = #picked()
   menu_do {
-    { "이 리전으로 가기", function() if not go(a) then say("아직 리전이 없어요.") end end },
-    { "리전과 소리를 커서로 옮기기 (영상은 그대로)", function() move_here(a) end, off = not reg[a.name] },
-    { "이름과 설명 바꾸기" .. (a.manual and "" or " (시트에서 고치세요)"), function() rename_own(a) end, off = not a.manual },
-    { "이름 복사 (열리는 창에서 Ctrl+C)", function() r.GetUserInputs("이름 복사", 1, "이름,extrawidth=300", a.name) end },
-    { "맨 위로 옮기기", function() reorder(1) end },
-    { "맨 아래로 옮기기", function() reorder(#view + 1) end },
-    { "목록에서 빼기" .. (n > 1 and " (" .. n .. "개)" or ""), function()
+    { "Go to this region", function() if not go(a) then say("It has no region yet.") end end },
+    { "Move region and sound to the cursor (video stays)", function() move_here(a) end, off = not reg[a.name] },
+    { "Edit name and description" .. (a.manual and "" or " (edit it in the sheet)"), function() rename_own(a) end, off = not a.manual },
+    { "Copy name (Ctrl+C in the next window)", function() r.GetUserInputs("Copy name", 1, "Name,extrawidth=300", a.name) end },
+    { "Move to top", function() reorder(1) end },
+    { "Move to bottom", function() reorder(#view + 1) end },
+    { "Remove from list" .. (n > 1 and " (" .. n .. ")" or ""), function()
       for i = #L, 1, -1 do
         if sel[L[i].name] then if L[i].manual then table.remove(L, i) else L[i].hide = true end end
       end
-      sel = {}; save(); change = -1; say("목록에서 뺌. 리전은 그대로예요.")
+      sel = {}; save(); change = -1; say("Removed from the list. The region is unchanged.")
     end },
   }
 end
@@ -1402,39 +1402,39 @@ local function more_menu()
   for _, a in ipairs(L) do if a.hide then hid = hid + 1 end end
   local function size(v) return function() S = v; r.SetExtState(PREF, "scale", tostring(S), true) end end
   local common = {
-    { "리퍼 화면에 붙이기", function() gfx.dock(d % 2 == 1 and 0 or 1) end, on = d % 2 == 1 },
-    { "글자 크기", sub = ">" },
-    { "보통", size(1), on = S == 1 }, { "크게", size(1.25), on = S == 1.25 }, { "더 크게", size(1.5), on = S == 1.5, sub = "<" },
+    { "Dock in REAPER", function() gfx.dock(d % 2 == 1 and 0 or 1) end, on = d % 2 == 1 },
+    { "Text size", sub = ">" },
+    { "Normal", size(1), on = S == 1 }, { "Large", size(1.25), on = S == 1.25 }, { "Larger", size(1.5), on = S == 1.5, sub = "<" },
   }
   local function show(t) for _, m in ipairs(common) do t[#t + 1] = m end; menu_do(t) end
   if V.on then
     return show {
-      { "원래 대본 다시 읽기", function() V.file(V.src) end, off = V.src == "" },
-      { "정리한 대본(script.csv) 다시 읽기", function() open_sheet(sheet) end, off = sheet == "" },
-      { "캐릭터 영문 이름 바꾸기", V.recode, off = #L == 0 or sheet == "" },
-      { "뺀 대사 " .. hid .. "줄 다시 보이기", function() for _, a in ipairs(L) do a.hide = nil end; save(); change = -1 end, off = hid == 0 }, "",
-      { "리전을 소리 길이에 맞추기", function() run("HJ_5_FitRegions.lua") end },
-      { "타임라인을 대본 순서로 정리", arrange },
-      { "검사만 하기", function() run("HJ_2_CheckRegions.lua") end }, "",
-      { "성우용 대본 만들기 (인쇄용)", V.print, off = #L == 0 },
-      { "진행 상황을 파일로 저장", progress, off = #L == 0 },
-      { "내보낸 파일을 언리얼 폴더로 나누기", to_unreal }, "",
+      { "Reload original script", function() V.file(V.src) end, off = V.src == "" },
+      { "Reload tidy script (script.csv)", function() open_sheet(sheet) end, off = sheet == "" },
+      { "Change character codes", V.recode, off = #L == 0 or sheet == "" },
+      { "Show removed lines (" .. hid .. ")", function() for _, a in ipairs(L) do a.hide = nil end; save(); change = -1 end, off = hid == 0 }, "",
+      { "Fit regions to sounds", function() run("HJ_5_FitRegions.lua") end },
+      { "Arrange timeline in script order", arrange },
+      { "Check only", function() run("HJ_2_CheckRegions.lua") end }, "",
+      { "Make a script for voice actors (printable)", V.print, off = #L == 0 },
+      { "Save progress to a file", progress, off = #L == 0 },
+      { "Sort exported files into Unreal folders", to_unreal }, "",
     }
   end
   show {
-    { "시트 다시 읽기", function() open_sheet(sheet) end, off = sheet == "" },
-    { "순서를 시트대로 되돌리기", function()
+    { "Reload sheet", function() open_sheet(sheet) end, off = sheet == "" },
+    { "Restore sheet order", function()
       local own, old = {}, L
       for _, a in ipairs(L) do if a.manual then own[#own + 1] = a end end
       local sh = C.parse(sheet)
-      if sh then L = own; merge(sh, {}); save(); change = -1 else L = old; say("시트 파일을 못 찾았어요.") end
+      if sh then L = own; merge(sh, {}); save(); change = -1 else L = old; say("The sheet file was not found.") end
     end, off = sheet == "" },
-    { "프로젝트의 리전을 목록에 넣기", from_regions },
-    { "뺀 이름 " .. hid .. "개 다시 보이기", function() for _, a in ipairs(L) do a.hide = nil end; save(); change = -1 end, off = hid == 0 }, "",
-    { "타임라인을 목록 순서로 정리", arrange },
-    { "검사만 하기", function() run("HJ_2_CheckRegions.lua") end }, "",
-    { "진행 상황을 파일로 저장", progress },
-    { "내보낸 파일을 언리얼 폴더로 나누기", to_unreal }, "",
+    { "Add project regions to the list", from_regions },
+    { "Show removed names (" .. hid .. ")", function() for _, a in ipairs(L) do a.hide = nil end; save(); change = -1 end, off = hid == 0 }, "",
+    { "Arrange timeline in list order", arrange },
+    { "Check only", function() run("HJ_2_CheckRegions.lua") end }, "",
+    { "Save progress to a file", progress },
+    { "Sort exported files into Unreal folders", to_unreal }, "",
   }
 end
 -- 지금 목록으로 확인 화면을 열어 캐릭터 이름을 고침
@@ -1446,7 +1446,7 @@ function V.recode()
     sc = a.scene
     rows[#rows + 1] = { kind = "line", who = a.who, raw = a.who .. ": " .. a.text, text = a.text, dir = a.dir, ctx = a.ctx }
   end
-  V.review = { rows = rows, raw = V.src_raw, path = V.src, name = "캐릭터를 눌러 고치세요", scroll = 0, sel = {} }
+  V.review = { rows = rows, raw = V.src_raw, path = V.src, name = "Click a character to edit it", scroll = 0, sel = {} }
   V.rebuild()
 end
 
@@ -1522,7 +1522,7 @@ local function wrap(t, w, max)                -- 폭에 맞춰 최대 max줄로 
 end
 function V.tabs()                              -- 맨 위 두 갈래
   local w, act = (gfx.w - px(16)) / 2, nil
-  for i, t in ipairs { "효과음 시트", "대사 대본" } do
+  for i, t in ipairs { "Sound Sheet", "Dialogue Script" } do
     local on = V.on == (i == 2)
     local x = px(8) + math.floor((i - 1) * w)
     local hot = over(x, 0, w, px(32)) and not drag
@@ -1539,15 +1539,15 @@ function V.draw()
   local R, act = V.review, nil
   box(0, 0, gfx.w, gfx.h, C_.bg)
   local y = px(8)
-  font(1, true); put("대본 확인  " .. R.name, px(10), y, gfx.w - px(20), px(24), C_.text); y = y + px(26)
+  font(1, true); put("Check script  " .. R.name, px(10), y, gfx.w - px(20), px(24), C_.text); y = y + px(26)
   font(2)
-  local n = "대사 " .. #R.list .. "줄, 캐릭터 " .. #R.who .. "명" .. (R.scenes > 0 and ", 장면 " .. R.scenes .. "개" or "")
-  if R.again then n = n .. "  ·  새로 " .. R.info.new .. ", 바뀜 " .. R.info.changed .. ", 빠짐 " .. R.info.gone end
+  local n = #R.list .. " lines, " .. #R.who .. " characters" .. (R.scenes > 0 and ", " .. R.scenes .. " scenes" or "")
+  if R.again then n = n .. "  ·  " .. R.info.new .. " new, " .. R.info.changed .. " changed, " .. R.info.gone .. " removed" end
   put(n, px(10), y, gfx.w - px(20), px(18), C_.dim); y = y + px(24)
   local chips = {}
   for i, w in ipairs(R.who) do
     if i > 11 and #R.who > 12 then
-      chips[#chips + 1] = { "그 밖에 " .. (#R.who - 11) .. "명", function()
+      chips[#chips + 1] = { (#R.who - 11) .. " more", function()
         local t = {}
         for k = 12, math.min(#R.who, 60) do local x = R.who[k]; t[#t + 1] = { x .. " = " .. V.code_of(x) .. "  (" .. R.count[x] .. ")", function() V.who_menu(x) end } end
         menu_do(t)
@@ -1555,10 +1555,10 @@ function V.draw()
       break
     end
     local c = V.code_of(w)
-    chips[i] = { w .. (w ~= c and " = " .. c or "") .. "  " .. R.count[w] .. "줄", function() V.who_menu(w) end }
+    chips[i] = { w .. (w ~= c and " = " .. c or "") .. "  " .. R.count[w], function() V.who_menu(w) end }
   end
   if #chips > 0 then y, act = flow(chips, y); y = y + px(6) end
-  local foot = { { "목록에 넣기", V.accept, C_.key }, { "취소", function() V.review = nil; V.srcnews = nil end } }
+  local foot = { { "Add to list", V.accept, C_.key }, { "Cancel", function() V.review = nil; V.srcnews = nil end } }
   local fy = gfx.h - flow_h(foot) - px(8)
   local top, h, RH = y, math.max(px(26), fy - px(26) - y), px(24)
   R.top, R.h, R.rh = top, h, RH
@@ -1567,7 +1567,7 @@ function V.draw()
   R.scroll = math.max(0, math.min(max, R.scroll))
   local inside = over(0, top, gfx.w, h)
   local bar = max > 0 and px(8) or 0
-  local TAG = { line = "대사", note = "지문", scene = "장면", cast = "소개", join = "이어짐" }
+  local TAG = { line = "Line", note = "Note", scene = "Scene", cast = "Cast", join = "Cont." }
   for i = math.floor(R.scroll / RH) + 1, math.min(#R.rows, math.floor((R.scroll + h) / RH) + 1) do
     local o, ry = R.rows[i], top + (i - 1) * RH - R.scroll
     local hot = inside and gfx.mouse_y >= ry and gfx.mouse_y < ry + RH
@@ -1575,7 +1575,7 @@ function V.draw()
     box(px(8), ry, px(4), RH - 1, o.mark == "new" and C_.done or o.mark == "changed" and C_.flag or o.kind == "line" and C_.sound or C_.line)
     font(2); put(TAG[o.kind] or "", px(18), ry, px(42), RH, C_.dim)
     local x, w = px(62), gfx.w - px(62) - px(16) - bar
-    if o.mark then local t = o.mark == "new" and "새로" or "바뀜"; put(t, x + w - px(30), ry, px(30), RH, o.mark == "new" and C_.done or C_.flag, true); w = w - px(36) end
+    if o.mark then local t = o.mark == "new" and "New" or "Edit"; put(t, x + w - px(30), ry, px(30), RH, o.mark == "new" and C_.done or C_.flag, true); w = w - px(36) end
     if o.kind == "line" then
       font(2); put(o.who, x, ry, px(72), RH, C_.dim)
       if o.dir ~= "" then
@@ -1591,7 +1591,7 @@ function V.draw()
   end
   box(0, top + h, gfx.w, gfx.h - top - h, C_.bg)
   font(2)
-  put(note ~= "" and r.time_precise() - note_t < 5 and note or "잘못 읽은 줄은 오른쪽 클릭, 영문 이름은 위의 캐릭터를 눌러 고치세요.", px(10), top + h + px(3), gfx.w - px(20), px(18), C_.dim)
+  put(note ~= "" and r.time_precise() - note_t < 5 and note or "Right-click a row to correct it. Click a character above to change its code.", px(10), top + h + px(3), gfx.w - px(20), px(18), C_.dim)
   local _, act2 = flow(foot, fy)
   -- 고르기
   local i = inside and gfx.mouse_y < top + h and math.floor((gfx.mouse_y - top + R.scroll) / RH) + 1 or nil
@@ -1610,16 +1610,16 @@ local function draw()
   local y, act, a = px(8), nil, nil
   local tab = V.tabs()
   y = px(40)
-  y, act = flow(V.on and { { "대본 열기", V.pick }, { "붙여넣기", V.paste }, { "+ 대사", V.add }, { owner_f == "" and "캐릭터" or owner_f, "owner" },
-    { state_f == "" and "상태" or lab(state_f), "state" }, { "···", more_menu } } or { { "시트 열기", pick_sheet }, { "붙여넣기", V.paste }, { "+ 이름", add_name }, { owner_f == "" and "대상" or owner_f, "owner" },
-    { state_f == "" and "상태" or LABEL[state_f], "state" }, { "···", more_menu } }, y)
+  y, act = flow(V.on and { { "Open script", V.pick }, { "Paste", V.paste }, { "+ Line", V.add }, { owner_f == "" and "Character" or owner_f, "owner" },
+    { state_f == "" and "Status" or lab(state_f), "state" }, { "···", more_menu } } or { { "Open sheet", pick_sheet }, { "Paste", V.paste }, { "+ Name", add_name }, { owner_f == "" and "Category" or owner_f, "owner" },
+    { state_f == "" and "Status" or LABEL[state_f], "state" }, { "···", more_menu } }, y)
   act = tab or act
   -- 찾기
   y = y + px(6)
   local fw = gfx.w - px(16)
   box(px(8), y, fw, px(26), typing and C_.hot or C_.row)
   font(1)
-  put(find == "" and not typing and (V.on and "대사, 캐릭터 찾기" or "이름 찾기") or find .. (typing and "|" or ""), px(14), y, fw - px(40), px(26), find == "" and C_.dim or C_.text)
+  put(find == "" and not typing and (V.on and "Find a line or character" or "Find a name") or find .. (typing and "|" or ""), px(14), y, fw - px(40), px(26), find == "" and C_.dim or C_.text)
   if click then
     if find ~= "" and over(px(8) + fw - px(28), y, px(28), px(26)) then find = ""; typing = false
     else typing = over(px(8), y, fw, px(26)) end
@@ -1631,7 +1631,7 @@ local function draw()
   local flags = 0
   for _, b in ipairs(view) do n[b.st] = n[b.st] + 1; tot = tot + 1; if b.flag then flags = flags + 1 end end
   font(2)
-  put(tot == 0 and "" or tot .. (V.on and "줄 중 녹음 " or "개 중 소리 ") .. (n.sound + n.done) .. (V.on and "줄" or "개") .. ", 내보냄 " .. n.done .. (V.on and "줄" or "개") .. (flags > 0 and ", 확인할 것 " .. flags .. "줄" or "") .. (extra > 0 and "  ·  목록에 없는 리전 " .. extra .. "개" or ""), px(8), y, gfx.w - px(16), px(16), C_.dim)
+  put(tot == 0 and "" or tot .. (V.on and " lines, " or " sounds, ") .. (n.sound + n.done) .. (V.on and " recorded, " or " made, ") .. n.done .. " exported" .. (flags > 0 and ", " .. flags .. " to check" or "") .. (extra > 0 and "  ·  " .. extra .. " regions not in the list" or ""), px(8), y, gfx.w - px(16), px(16), C_.dim)
   y = y + px(18)
   if tot > 0 then
     local x, w = px(8), gfx.w - px(16)
@@ -1642,15 +1642,15 @@ local function draw()
   end
   y = y + px(9)
   if news then
-    if button(V.on and "script.csv가 바뀌었어요. 눌러서 반영하기" or "시트가 바뀌었어요. 눌러서 반영하기", px(8), y, gfx.w - px(16), px(28), C_.warn) then act = "news" end
+    if button(V.on and "script.csv has changed. Click to apply" or "The sheet has changed. Click to apply", px(8), y, gfx.w - px(16), px(28), C_.warn) then act = "news" end
     y = y + px(33)
   end
   if V.on and V.srcnews then
-    if button("원래 대본이 바뀌었어요. 눌러서 확인하기", px(8), y, gfx.w - px(16), px(28), C_.warn) then act = function() V.file(V.src) end end
+    if button("The original script has changed. Click to check", px(8), y, gfx.w - px(16), px(28), C_.warn) then act = function() V.file(V.src) end end
     y = y + px(33)
   end
   -- 아래쪽
-  local foot = V.on and { { "모두 넣기", "all", C_.key }, { "다음 빈 대사", "next" }, { "녹음 자르기", V.cut_menu }, { "내보내기", export } } or { { "모두 넣기", "all", C_.key }, { "다음 빈 소리", "next" }, { "길이 맞추기", "HJ_5_FitRegions.lua" }, { "내보내기", export } }
+  local foot = V.on and { { "Add all", "all", C_.key }, { "Next empty line", "next" }, { "Split recording", V.cut_menu }, { "Export", export } } or { { "Add all", "all", C_.key }, { "Next empty sound", "next" }, { "Fit length", "HJ_5_FitRegions.lua" }, { "Export", export } }
   local fy = gfx.h - flow_h(foot) - px(8)
   local dh = px(V.on and #view > 0 and 126 or 62)
   list_y, list_h = y, math.max(px(ROW), fy - dh - y)
@@ -1683,12 +1683,12 @@ local function draw()
   end
   if #view == 0 then
     font(1)
-    local t = #L == 0 and (V.on and { "대본 파일을 이 창에 끌어다 놓으세요.", "워드(.docx) · 한글(.hwpx) · 메모장 · 엑셀", "그 밖의 대본은 전체를 복사한 뒤 아래 버튼을 누르세요." }
-      or { "엑셀 시트를 이 창에 끌어다 놓거나,", "엑셀이나 구글 시트에서 필요한 줄을 복사해 붙여넣으세요." }) or { "조건에 맞는 이름이 없어요." }
+    local t = #L == 0 and (V.on and { "Drop a script file on this window.", "Word (.docx) · Hangul (.hwpx) · Text · Excel", "For other formats, copy the whole script and click below." }
+      or { "Drop an Excel sheet on this window,", "or copy rows from Excel or Google Sheets and paste." }) or { "No names match." }
     for i, s in ipairs(t) do put(s, px(16), list_y + px(14) + (i - 1) * px(24), gfx.w - px(32), px(24), C_.dim) end
-    if #L == 0 and V.on and button("복사한 대본 붙여넣기 (Ctrl+V)", px(16), list_y + px(98), gfx.w - px(32), px(30), C_.key) then act = V.paste end
-    if #L == 0 and not V.on and button("복사한 시트 붙여넣기 (Ctrl+V)", px(16), list_y + px(74), gfx.w - px(32), px(30), C_.key) then act = V.paste end
-    if #L == 0 and extra > 0 and not V.on and button("이 프로젝트의 리전 " .. extra .. "개로 목록 만들기", px(16), list_y + px(110), gfx.w - px(32), px(30)) then act = from_regions end
+    if #L == 0 and V.on and button("Paste copied script (Ctrl+V)", px(16), list_y + px(98), gfx.w - px(32), px(30), C_.key) then act = V.paste end
+    if #L == 0 and not V.on and button("Paste copied rows (Ctrl+V)", px(16), list_y + px(74), gfx.w - px(32), px(30), C_.key) then act = V.paste end
+    if #L == 0 and extra > 0 and not V.on and button("Make a list from the " .. extra .. " regions in this project", px(16), list_y + px(110), gfx.w - px(32), px(30)) then act = from_regions end
   end
   if max > 0 then
     local k = list_h * list_h / (#view * px(ROW))
@@ -1716,22 +1716,22 @@ local function draw()
       font(3)
       for _, l in ipairs(wrap(b.text, gfx.w - px(20), d ~= "" and 3 or 4)) do put(l, px(10), yy, gfx.w - px(10), px(25), C_.text); yy = yy + px(26) end
     elseif #view > 0 and not msg then
-      put(#one > 1 and #one .. "줄 고름. 소리나 타임라인에 끌어다 놓으면 차례로 붙어요." or "대사를 소리 위로 끌면 이름이 붙어요. 긴 녹음은 '녹음 자르기'를 쓰세요.", px(10), dy, gfx.w - px(20), px(18), C_.dim)
+      put(#one > 1 and #one .. " lines selected. Drop them on audio or the timeline to name in order." or "Drag a line onto audio to name it. For long takes use 'Split recording'.", px(10), dy, gfx.w - px(20), px(18), C_.dim)
     end
     if msg then font(2); local ls = wrap(msg, gfx.w - px(20), #one == 1 and 1 or 3); for i, l in ipairs(ls) do put(l, px(10), dy + (i - 1) * px(18), gfx.w - px(10), px(18), C_.text) end end
     local _, act2 = flow(foot, fy)
     return act or act2, inside and gfx.mouse_y < list_y + list_h
   end
   if note ~= "" and r.time_precise() - note_t < 5 then put(note, px(10), dy, gfx.w - px(20), px(18), C_.text); dy = dy + px(18)
-  elseif #one > 1 then put(#one .. "개 고름. 타임라인에 끌어다 놓으면 순서대로 만들어요.", px(10), dy, gfx.w - px(20), px(18), C_.text); dy = dy + px(18) end
+  elseif #one > 1 then put(#one .. " selected. Drop them on the timeline to create regions in order.", px(10), dy, gfx.w - px(20), px(18), C_.text); dy = dy + px(18) end
   if #one == 1 then
     a = one[1]
     local t = {}
     for _, v in ipairs { a.desc or "", a.prio or "", (a.loop or "") ~= "" and "Loop" or "" } do if v ~= "" then t[#t + 1] = v end end
     put(table.concat(t, " / "), px(10), dy, gfx.w - px(20), px(18), C_.text)
-    put(a.memo and a.memo ~= "" and "메모: " .. a.memo or "", px(10), dy + px(18), gfx.w - px(20), px(18), C_.dim)
+    put(a.memo and a.memo ~= "" and "Notes: " .. a.memo or "", px(10), dy + px(18), gfx.w - px(20), px(18), C_.dim)
   elseif #one == 0 and #view > 0 and note_t + 5 < r.time_precise() then
-    put("이름을 타임라인으로 끌면 리전이 생겨요. 목록 안에서 끌면 순서가 바뀌어요.", px(10), dy, gfx.w - px(20), px(18), C_.dim)
+    put("Drag a name to the timeline to make a region, or within the list to reorder.", px(10), dy, gfx.w - px(20), px(18), C_.dim)
   end
   local _, act2 = flow(foot, fy)
   return act or act2, inside and gfx.mouse_y < list_y + list_h
@@ -1783,12 +1783,12 @@ local function handle(inside)
       local x, y = r.GetMousePosition()
       local list = picked()
       local n = #list
-      local label = n > 1 and n .. "개" or drag.name
+      local label = n > 1 and n .. " items" or drag.name
       if over(0, 0, gfx.w, gfx.h) then tip(label, x + 18, y + 14)
       else
         local t = arrange_time(x, y)
         local it = t and r.GetItemFromPoint(x, y, true)
-        tip(label .. "\n" .. (t and preview(list, t, it) or "타임라인에 놓으세요"), x + 18, y + 14)
+        tip(label .. "\n" .. (t and preview(list, t, it) or "Drop on the timeline"), x + 18, y + 14)
       end
     end
   else
@@ -1800,7 +1800,7 @@ local function handle(inside)
       else
         local x, y = r.GetMousePosition()
         local t = arrange_time(x, y)
-        if t then drop(picked(), t, (r.GetItemFromPoint(x, y, true))) else say("타임라인 위에 놓아야 리전이 생겨요.") end
+        if t then drop(picked(), t, (r.GetItemFromPoint(x, y, true))) else say("Drop it on the timeline to create a region.") end
       end
     else                                       -- 끌지 않고 그냥 누름
       sel = { [d.name] = true }
@@ -1817,19 +1817,19 @@ local function do_action(act)
   elseif act == "news" then open_sheet(sheet)
   elseif act == "next" then next_empty()
   elseif act == "all" then
-    if #view == 0 then say(V.on and "먼저 대본을 넣어 주세요." or "먼저 시트를 넣어 주세요."); return end
-    local k = V.on and menu { "보이는 " .. #view .. "줄: 리전만", "보이는 " .. #view .. "줄: 리전 + 캐릭터별 트랙" }
-      or menu { "보이는 " .. #view .. "개: 리전만", "보이는 " .. #view .. "개: 리전 + 트랙 + 라우팅" }
+    if #view == 0 then say(V.on and "Add a script first." or "Add a sheet first."); return end
+    local k = V.on and menu { "Shown lines (" .. #view .. "): regions only", "Shown lines (" .. #view .. "): regions + a track per character" }
+      or menu { "Shown sounds (" .. #view .. "): regions only", "Shown sounds (" .. #view .. "): regions + tracks + routing" }
     if k == 1 then put_all(view, false) elseif k == 2 then put_all(view, true) end
   elseif act == "owner" then
     local names, seen = {}, {}
     for _, a in ipairs(L) do local o = own(a); if not a.hide then if not seen[o] then seen[o] = 0; names[#names + 1] = o end; seen[o] = seen[o] + 1 end end
-    local t = { "전부" }
+    local t = { "All" }
     for _, n in ipairs(names) do t[#t + 1] = n .. " (" .. seen[n] .. ")" end
     local k = menu(t)
     if k > 0 then owner_f = k == 1 and "" or names[k - 1]; sel = {}; scroll = 0 end
   elseif act == "state" then
-    local t, st = { "전부" }, V.on and { "none", "empty", "sound", "done", "odd", "redo" } or STATES
+    local t, st = { "All" }, V.on and { "none", "empty", "sound", "done", "odd", "redo" } or STATES
     for _, s in ipairs(st) do t[#t + 1] = lab(s) end
     local k = menu(t)
     if k > 0 then state_f = k == 1 and "" or st[k - 1]; sel = {}; scroll = 0 end
@@ -1875,7 +1875,7 @@ local function files()
   local e = p:lower():match("%.(%w+)$") or ""
   if ("xlsx csv docx hwpx txt md hwp doc pdf"):find("%f[%w]" .. e .. "%f[%W]") and e ~= "" then
     if not V.file(p) then open_sheet(p) end
-  else say("엑셀 시트나 대본 파일(.docx .hwpx .txt .xlsx .csv)을 놓아 주세요.") end
+  else say("Drop a sheet or script file (.docx .hwpx .txt .xlsx .csv).") end
 end
 
 local function close()
@@ -1898,7 +1898,7 @@ local function loop()
     local till = r.time_precise() + 0.04
     repeat
       local ok, x = coroutine.resume(V.job.co)
-      if not ok then V.job = nil; r.MB("하다가 멈췄어요. 바뀐 것이 있으면 Ctrl+Z로 되돌려 주세요.\n" .. tostring(x), T, 0)
+      if not ok then V.job = nil; r.MB("Stopped because of an error. If anything changed, undo it with Ctrl+Z.\n" .. tostring(x), T, 0)
       elseif coroutine.status(V.job.co) == "dead" then V.job = nil
       else V.job.pct = x end
     until not V.job or r.time_precise() > till
@@ -1941,6 +1941,6 @@ V.set(r.GetExtState(PREF, "mode") == "vo")
 if r.set_action_options then r.set_action_options(1 | 4) end   -- 한 번 더 실행하면 창이 닫힘
 local w = {}
 for v in r.GetExtState(PREF, "win"):gmatch("%-?%d+") do w[#w + 1] = tonumber(v) end
-gfx.init("사운드 시트", w[4] or 460, w[5] or 640, w[1] or 0, w[2] or 120, w[3] or 120)
+gfx.init("Sound Sheet", w[4] or 460, w[5] or 640, w[1] or 0, w[2] or 120, w[3] or 120)
 r.atexit(close)
 loop()

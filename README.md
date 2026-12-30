@@ -4,7 +4,7 @@ A REAPER panel that turns a sound list or a dialogue script into named regions.
 
 <!-- Add a screenshot or GIF here: images/demo.gif -->
 
-> **Status:** early version. The interface is Korean only.
+> **Status:** early version. Feedback is welcome.
 
 ## What it does
 
@@ -51,7 +51,7 @@ Only a name column is required. Names may use English letters, numbers and `_`.
 | Description | `Description` | `Sword swing` |
 | Path | `Path` | `Content/Audio/UI` |
 
-Korean headers work too. The example files are in Korean.
+Sheets with Korean headers and scripts written in Korean work too. See the `_ko` files in `examples`.
 
 ## Files
 

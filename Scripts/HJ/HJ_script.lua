@@ -1,4 +1,4 @@
--- HJ_script.lua  |  대사 대본을 읽어서 캐릭터, 대사, 지문, 장면으로 나누는 함수. 직접 실행하는 파일이 아닙니다.
+-- HJ_script.lua  |  Splits a script into characters, lines, directions and scenes. Do not run directly.
 local S = {}
 local X                                        -- HJ_xlsx (압축 풀기, 글자 변환)
 function S.use(x) X = x end
@@ -227,7 +227,7 @@ end
 function S.open(raw)
   if raw:sub(1, 2) == "PK" then
     local ok, get = pcall(X.unzip, raw)
-    if not ok then return nil, "파일을 읽지 못했어요." end
+    if not ok then return nil, "Could not read the file." end
     if get("word/document.xml") then return { lines = walk(get("word/document.xml"), "w") } end
     if get("Contents/section0.xml") then
       local all, i = {}, 0
@@ -242,10 +242,10 @@ function S.open(raw)
       if not sh then return nil, e end
       return { sheets = sh }
     end
-    return nil, "대본 파일이 아니에요."
+    return nil, "This is not a script file."
   end
   if raw:sub(1, 4) == "\208\207\17\224" or raw:sub(1, 4) == "%PDF" then
-    return nil, "이 형식은 바로 못 읽어요.\n그 파일을 열어서 전체를 복사하고(Ctrl+A, Ctrl+C),\n이 창에서 '복사한 대본 붙여넣기'를 눌러 주세요."
+    return nil, "This format cannot be read directly.\nOpen the file, copy everything (Ctrl+A, Ctrl+C),\nand click 'Paste' in this window."
   end
   local s, e = X.text(raw)
   if not s then return nil, e end
@@ -471,8 +471,8 @@ function S.classify(lines)
     if e.col then
       local function v(k) return trim((tostring(e.row[e.col[k] or 0] or ""):gsub("%s*\n%s*", " "))) end
       local who, d = split_name(v("who"))
-      if v("who") == "-" then who = "기타" end
-      o.kind, o.who = "line", who ~= "" and who or last and last.who or "나레이터"
+      if v("who") == "-" then who = "Other" end
+      o.kind, o.who = "line", who ~= "" and who or last and last.who or "Narrator"
       o.text, o.dir = strip(v("text"))
       local all = {}
       for _, x in ipairs { v("dir"), drop_vo(d), o.dir, v("note") } do if x ~= "" then all[#all + 1] = x end end
@@ -520,7 +520,7 @@ function S.classify(lines)
   if n == 0 then
     for i, o in ipairs(rows) do
       if o.kind == "note" and not boxed(o.text) and not (i == 1 and #rows > 2 and len(o.text) < 20 and not ends(o.text, { ".", "?", "!", "…" })) then
-        o.kind, o.who = "line", "나레이터"
+        o.kind, o.who = "line", "Narrator"
         o.text, o.dir = strip(o.text)
       end
     end
@@ -575,7 +575,7 @@ function S.read(raw)
     end
     rows = rows or S.classify(d.lines)
   end
-  if not rows or #rows == 0 then return nil, "읽을 내용이 없어요." end
+  if not rows or #rows == 0 then return nil, "There is nothing to read." end
   return rows
 end
 -- 이 엑셀이 대본인지 (대사 칸이 있고 효과음 시트가 아님)
@@ -761,7 +761,7 @@ function S.build(rows, codes, old, taken)
 end
 
 ------------------------------------------------------------------ 정리한 대본 파일 (script.csv)
-local COLS = { "번호", "구분", "파일이름", "캐릭터", "상황", "대사", "연기메모", "소리세기", "목표테이크", "소리메모", "장면", "영문이름" }
+local COLS = { "No", "Type", "File Name", "Character", "Context", "Line", "Direction", "Level", "Target Takes", "Sound Notes", "Scene", "Code" }
 S.COLS = COLS
 local function cell(v)
   v = tostring(v or "")
@@ -771,7 +771,7 @@ end
 function S.csv(list)
   local t = { table.concat(COLS, ",") }
   for i, a in ipairs(list) do
-    local kind = a.code == "NAR" and "나레이션" or a.code == "SYS" and "시스템" or MONSTER[(a.code:gsub("%d+$", ""))] and "몬스터" or "대사"
+    local kind = a.code == "NAR" and "Narration" or a.code == "SYS" and "System" or MONSTER[(a.code:gsub("%d+$", ""))] and "Monster" or "Dialogue"
     local v = { string.format("%03d", i), a.type or kind, a.name, a.who, a.ctx, a.text, a.dir, a.power or "", a.takes or "3", a.snd or "", a.scene, a.code }
     for k = 1, #COLS do v[k] = cell(v[k]) end
     t[#t + 1] = table.concat(v, ",")
@@ -784,7 +784,7 @@ local function esc(v) return (tostring(v or ""):gsub("&", "&amp;"):gsub("<", "&l
 function S.html(list, title)
   local who, seen = {}, {}
   for _, a in ipairs(list) do if not seen[a.who] then seen[a.who] = {}; who[#who + 1] = a.who end; table.insert(seen[a.who], a) end
-  local t = { '<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><title>' .. esc(title) .. '</title><style>',
+  local t = { '<!DOCTYPE html><html><meta charset="utf-8"><title>' .. esc(title) .. '</title><style>',
     'body{font-family:"Malgun Gothic",sans-serif;margin:32px;color:#111}h1{font-size:20px;margin:0 0 4px}h2{font-size:24px;margin:0 0 4px}',
     'section{page-break-before:always}section:first-of-type{page-break-before:auto}p.m{margin:0 0 14px;color:#555;font-size:13px}',
     'table{width:100%;border-collapse:collapse}td{border-top:1px solid #bbb;padding:10px 8px;vertical-align:top}tr{page-break-inside:avoid}',
@@ -793,7 +793,7 @@ function S.html(list, title)
   for _, w in ipairs(who) do
     local sec = 0
     for _, a in ipairs(seen[w]) do sec = sec + S.seconds(a.text) end
-    t[#t + 1] = "<section><h2>" .. esc(w) .. '</h2><p class="m">' .. esc(title) .. " · 대사 " .. #seen[w] .. "줄 · 말하는 시간 약 " .. (sec < 90 and math.ceil(sec) .. "초" or math.ceil(sec / 60) .. "분") .. "</p><table>"
+    t[#t + 1] = "<section><h2>" .. esc(w) .. '</h2><p class="m">' .. esc(title) .. " · " .. #seen[w] .. " lines · about " .. (sec < 90 and math.ceil(sec) .. " seconds" or math.ceil(sec / 60) .. " minutes") .. " of speech" .. "</p><table>"
     local sc
     for _, a in ipairs(seen[w]) do
       if a.scene ~= sc and a.scene ~= "" then t[#t + 1] = '<tr class="s"><td colspan="3">' .. esc(a.scene) .. "</td></tr>" end
