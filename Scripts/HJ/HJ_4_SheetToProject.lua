@@ -41,7 +41,16 @@ if not again then
   want, prio = trim(want), trim(prio)
 end
 local pick = {}
-for w in want:gmatch("%S+") do pick[w:lower()] = true end
+local rest = " " .. want:lower():gsub("%s+", " ") .. " "
+local names = {}                               -- longest first, so "Main Boss" is not read as "Main" and "Boss"
+for i, o in ipairs(owners) do names[i] = o end
+table.sort(names, function(x, y) return #x > #y end)
+for _, o in ipairs(names) do
+  local w = " " .. o:lower():gsub("%s+", " ") .. " "
+  local a, b = rest:find(w, 1, true)
+  while a do pick[o:lower()] = true; rest = rest:sub(1, a) .. rest:sub(b); a, b = rest:find(w, 1, true) end
+end
+for w in rest:gmatch("%S+") do pick[w] = true end  -- what is left: "all", or names not in the sheet
 local list = {}
 for _, a in ipairs(all) do
   if (pick["전부"] or pick["all"] or pick[a.owner:lower()]) and (prio == "" or prio == "전부" or prio:lower() == "all" or a.prio == prio) then list[#list + 1] = a end
