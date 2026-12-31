@@ -1479,6 +1479,29 @@ local function button(t, x, y, w, h, c)
   put(t, x + math.floor((w - tw) / 2), y, w - px(8), h, C_.text)
   return hot and click
 end
+-- Scroll bar: drag the thumb, or click the track to jump there. Returns the new position.
+local grab = nil
+local function vbar(id, y, h, total, pos)
+  local max = math.max(0, total - h)
+  if max == 0 then if grab and grab.id == id then grab = nil end; return 0 end
+  local k = math.min(h, math.max(px(28), h * h / total))
+  local at = y + (h - k) * math.min(1, pos / max)
+  local hot = over(gfx.w - px(16), y, px(16), h) and not drag
+  if click and hot then
+    local my = gfx.mouse_y
+    grab = { id = id, off = my >= at and my < at + k and my - at or k / 2 }
+    click = false                              -- the row behind the bar must not react
+  end
+  if grab and grab.id == id then
+    if gfx.mouse_cap & 1 == 1 then pos = max * (gfx.mouse_y - grab.off - y) / math.max(1, h - k) else grab = nil end
+  end
+  return math.floor(math.max(0, math.min(max, pos)) + 0.5), k, hot or grab ~= nil
+end
+local function vbar_draw(y, h, total, pos, k, hot)
+  if not k then return end
+  box(gfx.w - px(13), y, px(9), h, C_.row)
+  box(gfx.w - px(13), math.floor(y + (h - k) * pos / (total - h)), px(9), math.floor(k), hot and C_.dim or C_.none)
+end
 local function flow(list, y)                   -- 버튼을 폭에 맞춰 줄바꿈
   local x, h, hit = px(8), px(28), nil
   font(1)
@@ -1564,15 +1587,18 @@ function V.draw()
   R.top, R.h, R.rh = top, h, RH
   local max = math.max(0, #R.rows * RH - h)
   if gfx.mouse_wheel ~= 0 then R.scroll = R.scroll - gfx.mouse_wheel / 120 * RH * 3; gfx.mouse_wheel = 0 end
-  R.scroll = math.max(0, math.min(max, R.scroll))
+  local bk, bhot
+  R.scroll, bk, bhot = vbar("review", top, h, #R.rows * RH, R.scroll)
   local inside = over(0, top, gfx.w, h)
   local bar = max > 0 and px(8) or 0
   local TAG = { line = "Line", note = "Note", scene = "Scene", cast = "Cast", join = "Cont." }
   for i = math.floor(R.scroll / RH) + 1, math.min(#R.rows, math.floor((R.scroll + h) / RH) + 1) do
     local o, ry = R.rows[i], top + (i - 1) * RH - R.scroll
-    local hot = inside and gfx.mouse_y >= ry and gfx.mouse_y < ry + RH
-    box(px(8), ry, gfx.w - px(16) - bar, RH - 1, R.sel[i] and C_.sel or hot and C_.hot or o.kind == "scene" and C_.scene or o.kind == "line" and C_.row or C_.bg)
-    box(px(8), ry, px(4), RH - 1, o.mark == "new" and C_.done or o.mark == "changed" and C_.flag or o.kind == "line" and C_.sound or C_.line)
+    local cut = math.max(0, top - ry)
+    local put = cut > px(5) and function() end or put
+    local hot = inside and not bhot and gfx.mouse_y >= ry and gfx.mouse_y < ry + RH
+    box(px(8), ry + cut, gfx.w - px(16) - bar, RH - 1 - cut, R.sel[i] and C_.sel or hot and C_.hot or o.kind == "scene" and C_.scene or o.kind == "line" and C_.row or C_.bg)
+    box(px(8), ry + cut, px(4), RH - 1 - cut, o.mark == "new" and C_.done or o.mark == "changed" and C_.flag or o.kind == "line" and C_.sound or C_.line)
     font(2); put(TAG[o.kind] or "", px(18), ry, px(42), RH, C_.dim)
     local x, w = px(62), gfx.w - px(62) - px(16) - bar
     if o.mark then local t = o.mark == "new" and "New" or "Edit"; put(t, x + w - px(30), ry, px(30), RH, o.mark == "new" and C_.done or C_.flag, true); w = w - px(36) end
@@ -1585,10 +1611,7 @@ function V.draw()
       else font(1); put(o.text, x + px(78), ry, w - px(78), RH, C_.text) end
     else font(2, o.kind == "scene"); put(o.raw, x, ry, w, RH, o.kind == "scene" and C_.text or C_.dim) end
   end
-  if max > 0 then
-    local k = h * h / (#R.rows * RH)
-    box(gfx.w - px(11), top + (h - k) * R.scroll / max, px(5), k, C_.line)
-  end
+  vbar_draw(top, h, #R.rows * RH, R.scroll, bk, bhot)
   box(0, top + h, gfx.w, gfx.h - top - h, C_.bg)
   font(2)
   put(note ~= "" and r.time_precise() - note_t < 5 and note or "Right-click a row to correct it. Click a character above to change its code.", px(10), top + h + px(3), gfx.w - px(20), px(18), C_.dim)
@@ -1660,15 +1683,18 @@ local function draw()
   if drag and drag.on and over(0, list_y, gfx.w, list_h) then
     if gfx.mouse_y < list_y + px(18) then scroll = scroll - px(6) elseif gfx.mouse_y > list_y + list_h - px(18) then scroll = scroll + px(6) end
   end
-  scroll = math.max(0, math.min(max, scroll))
+  local bk, bhot
+  scroll, bk, bhot = vbar("list", list_y, list_h, #view * px(ROW), scroll)
   local inside = over(0, list_y, gfx.w, list_h)
   local bar = max > 0 and px(8) or 0
   for i = math.floor(scroll / px(ROW)) + 1, math.min(#view, math.floor((scroll + list_h) / px(ROW)) + 1) do
     local b, ry = view[i], list_y + (i - 1) * px(ROW) - scroll
-    local hot = inside and not drag and row_at(gfx.mouse_y) == i
-    box(px(8), ry, gfx.w - px(16) - bar, px(ROW) - 1, sel[b.name] and C_.sel or hot and C_.hot or C_.row)
+    local cut = math.max(0, list_y - ry)      -- a row cut off at the top must not cover the buttons above it
+    local put = cut > px(5) and function() end or put
+    local hot = inside and not drag and not bhot and row_at(gfx.mouse_y) == i
+    box(px(8), ry + cut, gfx.w - px(16) - bar, px(ROW) - 1 - cut, sel[b.name] and C_.sel or hot and C_.hot or C_.row)
     local tint = C_[b.flag and "flag" or b.st]
-    box(px(8), ry, px(5), px(ROW) - 1, tint)
+    box(px(8), ry + cut, px(5), px(ROW) - 1 - cut, tint)
     font(2)
     put(tostring(i), px(16), ry, px(26), px(ROW), C_.dim, true)
     local lw = px(62)
@@ -1690,10 +1716,7 @@ local function draw()
     if #L == 0 and not V.on and button("Paste copied rows (Ctrl+V)", px(16), list_y + px(74), gfx.w - px(32), px(30), C_.key) then act = V.paste end
     if #L == 0 and extra > 0 and not V.on and button("Make a list from the " .. extra .. " regions in this project", px(16), list_y + px(110), gfx.w - px(32), px(30)) then act = from_regions end
   end
-  if max > 0 then
-    local k = list_h * list_h / (#view * px(ROW))
-    box(gfx.w - px(11), list_y + (list_h - k) * scroll / max, px(5), k, C_.line)
-  end
+  vbar_draw(list_y, list_h, #view * px(ROW), scroll, bk, bhot)
   -- 순서 옮기는 자리
   if drag and drag.on and inside then
     local to = math.max(1, math.min(#view + 1, math.floor((gfx.mouse_y - list_y + scroll) / px(ROW) + 0.5) + 1))
