@@ -12,7 +12,7 @@ local again = getx("built") ~= ""
 if not again and r.CountTracks(0) > 0 then msg("This project already has tracks.\nRun this in an empty project."); return end
 
 local path = getx("sheet")
-if again then
+if again and path ~= "" then                 -- empty when the list was pasted into the panel
   local a = r.MB("Read the same sheet again?\n" .. path .. "\n\nPress No to choose another file.", T, 3)
   if a == 2 then return end
   if a == 7 then path = "" end
@@ -29,7 +29,7 @@ if #all == 0 then msg("There are no rows to read."); return end
 
 ------------------------------------------------------------------ 무엇을 만들지 고르기
 local want, prio = getx("want"), getx("prio")
-if not again then
+if not again or want == "" then                -- also ask when the tracks were made by HJ_0_SheetPanel
   local t = {}
   for _, o in ipairs(owners) do t[#t + 1] = o .. " " .. count[o] end
   local list = ""
