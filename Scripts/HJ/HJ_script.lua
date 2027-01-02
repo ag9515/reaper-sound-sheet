@@ -567,10 +567,12 @@ function S.read(raw)
   else
     if d.text then                             -- 표를 복사한 글이나 CSV
       for _, sep in ipairs { "\t", "," } do
-        local first = d.text:match("[^\n]+") or ""
-        local h = {}
-        for c in (first .. sep):gmatch("(.-)" .. sep) do h[#h + 1] = trim((c:gsub('^"', ""):gsub('"$', ""))) end
-        if #h > 1 and header(h) then rows = S.from_sheets(X.table(d.text, sep)); break end
+        local sheets = d.text:find(sep, 1, true) and X.table(d.text, sep) or { { rows = {} } }
+        local all, found = sheets[1].rows, false
+        for i = 1, math.min(20, #all) do       -- a title or empty rows may come before the column names
+          if header(all[i]) then found = true; break end
+        end
+        if found then rows = S.from_sheets(sheets); break end
       end
     end
     rows = rows or S.classify(d.lines)
